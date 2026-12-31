@@ -1,0 +1,2354 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>切口 · 本地音视频裁剪</title>
+<style>
+  :root{
+    --bg:#f2eee5;
+    --paper:#fbf9f4;
+    --white:#ffffff;
+    --ink:#1b1a17;
+    --muted:#756f65;
+    --faint:#a49d91;
+    --line:rgba(27,26,23,.11);
+    --line-strong:rgba(27,26,23,.18);
+    --accent:#ff5b37;
+    --accent-dark:#d94425;
+    --accent-soft:#ffe4da;
+    --yellow:#f4d35e;
+    --green:#21936b;
+    --green-soft:#e8f5ee;
+    --dark:#181714;
+    --sans:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif;
+    --serif:"Noto Serif SC","STZhongsong","Songti SC","SimSun",serif;
+    --mono:"Cascadia Mono","SFMono-Regular","Consolas","Menlo",monospace;
+    --ease:cubic-bezier(.2,.8,.2,1);
+    --shadow:0 18px 50px rgba(27,26,23,.08);
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;
+    min-height:100vh;
+    color:var(--ink);
+    font-family:var(--sans);
+    background-color:var(--bg);
+    background-image:radial-gradient(rgba(27,26,23,.028) 1px, transparent 1px);
+    background-size:5px 5px;
+    -webkit-font-smoothing:antialiased;
+  }
+  button,input{font-family:inherit;}
+  button{cursor:pointer;}
+  a{color:inherit;}
+  .hidden{display:none !important;}
+  .mono{font-family:var(--mono);}
+  ::selection{background:var(--yellow);color:var(--ink);}
+
+  /* ===== Top bar ===== */
+  .topbar{
+    max-width:1280px;
+    margin:0 auto;
+    padding:20px 32px 10px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:18px;
+    position:relative;
+    z-index:5;
+  }
+  .brand{display:flex;align-items:center;gap:10px;min-width:0;}
+  .brand svg{width:34px;height:34px;flex:none;display:block;}
+  .brand-name{font-family:var(--serif);font-size:24px;font-weight:800;letter-spacing:.03em;line-height:1;}
+  .brand-sub{font-size:12px;color:var(--muted);padding-left:10px;border-left:1px solid var(--line-strong);letter-spacing:.04em;white-space:nowrap;}
+  .local-pill{
+    display:inline-flex;align-items:center;gap:8px;
+    padding:8px 13px;border-radius:999px;
+    background:rgba(255,255,255,.62);
+    border:1px solid var(--line);
+    font-size:12px;color:#4c473f;white-space:nowrap;
+    backdrop-filter:blur(8px);
+  }
+  .local-pill i{
+    width:7px;height:7px;border-radius:50%;background:var(--green);flex:none;
+    box-shadow:0 0 0 4px rgba(33,147,107,.13);
+  }
+
+  /* ===== Home ===== */
+  .home{
+    max-width:1240px;
+    margin:0 auto;
+    padding:34px 32px 38px;
+    display:grid;
+    grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);
+    gap:58px;
+    align-items:center;
+    min-height:calc(100vh - 157px);
+  }
+  .eyebrow{
+    display:flex;align-items:center;gap:10px;
+    margin:0 0 20px;
+    font-family:var(--mono);
+    font-size:11px;font-weight:600;letter-spacing:.13em;
+    color:var(--accent-dark);text-transform:uppercase;
+  }
+  .eyebrow::before{content:"";width:26px;height:1.5px;background:var(--accent-dark);display:block;}
+  .home h1{
+    font-family:var(--serif);
+    font-weight:800;
+    font-size:clamp(46px,4.75vw,68px);
+    line-height:1.15;
+    letter-spacing:-.02em;
+    margin:0;
+  }
+  .mark{position:relative;display:inline-block;color:var(--accent-dark);white-space:nowrap;}
+  .mark svg{position:absolute;left:-2%;bottom:-10px;width:104%;height:14px;overflow:visible;}
+  .mark svg path{fill:none;stroke:var(--accent);stroke-width:5.5;stroke-linecap:round;opacity:.9;}
+  .lede{
+    margin:26px 0 0;
+    max-width:490px;
+    color:#565148;
+    font-size:16px;line-height:1.85;
+    text-wrap:pretty;
+  }
+  .steps{
+    margin-top:30px;padding-top:22px;
+    border-top:1px solid var(--line);
+    max-width:480px;
+    display:grid;gap:13px;
+  }
+  .step{display:flex;align-items:flex-start;gap:13px;}
+  .step-num{
+    flex:none;width:27px;height:27px;border-radius:50%;
+    display:grid;place-items:center;
+    font-family:var(--mono);font-size:10px;font-weight:700;
+    color:var(--accent-dark);background:var(--accent-soft);
+    margin-top:1px;
+  }
+  .step b{display:block;font-size:13.5px;font-weight:700;letter-spacing:.01em;}
+  .step p{margin:2px 0 0;font-size:12.5px;line-height:1.55;color:var(--muted);}
+
+  .home-card{position:relative;min-width:0;}
+  .drop-corner{
+    position:absolute;top:-13px;right:26px;z-index:3;
+    padding:6px 11px;border-radius:999px;
+    background:var(--ink);color:#fff;
+    font-family:var(--mono);font-size:9.5px;font-weight:600;letter-spacing:.13em;
+    transform:rotate(2.5deg);
+    box-shadow:0 6px 18px rgba(27,26,23,.18);
+  }
+  .dropzone{
+    position:relative;
+    min-height:544px;
+    padding:34px 34px 28px;
+    border-radius:32px;
+    border:1.5px dashed rgba(27,26,23,.26);
+    background:rgba(252,250,245,.86);
+    box-shadow:var(--shadow);
+    display:flex;flex-direction:column;justify-content:space-between;gap:24px;
+    cursor:pointer;
+    outline:none;
+    transition:transform .3s var(--ease), border-color .25s, background .25s, box-shadow .3s;
+    overflow:hidden;
+  }
+  .dropzone::before{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(440px 240px at 82% 6%, rgba(244,211,94,.24), transparent 70%),
+               radial-gradient(360px 280px at 6% 100%, rgba(255,91,55,.09), transparent 70%);
+  }
+  .dropzone:hover,.dropzone:focus-visible{
+    transform:translateY(-3px);
+    border-color:rgba(255,91,55,.7);
+    background:rgba(255,253,249,.96);
+    box-shadow:0 26px 64px rgba(27,26,23,.12);
+  }
+  .dropzone.dragging{
+    transform:translateY(-4px) scale(1.005);
+    border-color:var(--accent);
+    border-style:solid;
+    background:#fffaf6;
+    box-shadow:0 28px 70px rgba(255,91,55,.2);
+  }
+  .drop-top{position:relative;z-index:1;text-align:center;display:flex;flex-direction:column;align-items:center;}
+  .drop-icon{
+    width:52px;height:52px;border-radius:17px;
+    display:grid;place-items:center;
+    background:var(--ink);color:#fff;
+    margin-bottom:16px;
+    box-shadow:0 10px 24px rgba(27,26,23,.18);
+    transform:rotate(-3deg);
+  }
+  .drop-icon svg{width:24px;height:24px;}
+  .drop-top h3{font-family:var(--serif);font-size:25px;font-weight:700;margin:0;letter-spacing:-.01em;}
+  .drop-top p{margin:7px 0 18px;color:var(--muted);font-size:13px;}
+  .drop-top .btn{pointer-events:none;}
+  .drop-art{position:relative;z-index:1;padding:0 4px 4px;}
+  .art-panel{
+    background:#fffdf9;
+    border:1px solid var(--line);
+    border-radius:20px;
+    padding:14px 16px 12px;
+    box-shadow:0 18px 40px rgba(27,26,23,.1);
+    transform:rotate(-1.7deg);
+    transition:transform .38s var(--ease);
+  }
+  .dropzone:hover .art-panel,.dropzone.dragging .art-panel{transform:rotate(0deg) translateY(-2px);}
+  .art-head{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);margin-bottom:10px;}
+  .art-head .art-dot{width:8px;height:8px;border-radius:3px;background:var(--accent);}
+  .art-head .art-time{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--faint);}
+  .art-track{
+    position:relative;height:86px;border-radius:14px;background:#f4f0e7;
+    display:flex;align-items:center;justify-content:center;gap:4px;
+    overflow:hidden;padding:0 10px;
+  }
+  .art-wave{display:flex;align-items:center;justify-content:center;gap:5px;width:100%;height:100%;}
+  .art-wave span{
+    flex:1;max-width:7px;min-width:3px;border-radius:99px;background:#2e2b26;opacity:.7;
+    height:var(--h);
+    transition:height .45s var(--ease), background .35s, transform .45s var(--ease);
+    transform-origin:center;
+  }
+  .dropzone:hover .art-wave span,.dropzone.dragging .art-wave span{background:#1b1a17;opacity:.82;transform:scaleY(1.06);}
+  .art-remove{
+    position:absolute;top:0;bottom:0;left:43%;width:26%;
+    background:repeating-linear-gradient(135deg, rgba(255,91,55,.27) 0 7px, rgba(255,91,55,.1) 7px 14px);
+    border-left:1.5px dashed var(--accent);
+    border-right:1.5px dashed var(--accent);
+    display:flex;align-items:center;justify-content:center;
+    pointer-events:none;
+  }
+  .art-remove span{
+    font-size:10.5px;font-weight:700;color:#fff;background:var(--accent-dark);
+    padding:3px 8px;border-radius:999px;transform:translateY(20px);
+    box-shadow:0 4px 10px rgba(217,68,37,.24);
+  }
+  .art-scissors{
+    position:absolute;left:56%;top:9px;transform:translateX(-50%);
+    width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--ink);
+    display:grid;place-items:center;border:2px solid #fffdf9;
+    box-shadow:0 5px 13px rgba(217,68,37,.24);
+    z-index:2;
+  }
+  .art-scissors svg{width:15px;height:15px;}
+  .art-foot{display:flex;align-items:center;gap:6px;margin-top:10px;}
+  .art-chip{font-size:9.5px;font-weight:600;color:var(--muted);border:1px solid var(--line);padding:2px 7px;border-radius:999px;}
+  .art-foot-text{margin-left:auto;font-size:10.5px;color:var(--faint);letter-spacing:.03em;}
+  .format-strip{margin-top:13px;text-align:center;color:var(--muted);font-size:11.5px;letter-spacing:.015em;}
+  .format-strip b{color:#4a453d;font-weight:600;}
+
+  /* ===== Buttons ===== */
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    height:42px;padding:0 18px;border-radius:999px;
+    border:1px solid transparent;
+    font-size:13.5px;font-weight:700;letter-spacing:.01em;
+    text-decoration:none;white-space:nowrap;
+    transition:transform .2s var(--ease), background .2s, border-color .2s, box-shadow .2s, opacity .2s;
+    user-select:none;
+  }
+  .btn svg{width:16px;height:16px;flex:none;}
+  .btn:hover:not(:disabled){transform:translateY(-1px);}
+  .btn:active:not(:disabled){transform:translateY(0);}
+  .btn:focus-visible,.icon-btn:focus-visible,.play-btn:focus-visible,.stage-play:focus-visible,.undo-btn:focus-visible,.link-btn:focus-visible,.modal-close:focus-visible{
+    outline:2px solid var(--accent);outline-offset:2px;
+  }
+  .btn.primary{background:var(--ink);color:#fff;box-shadow:0 8px 20px rgba(27,26,23,.16);}
+  .btn.primary:hover:not(:disabled){background:#2b2925;box-shadow:0 12px 26px rgba(27,26,23,.22);}
+  .btn.accent{background:var(--accent);color:var(--ink);box-shadow:0 7px 16px rgba(255,91,55,.24);}
+  .btn.accent:hover:not(:disabled){background:#ff6c4b;}
+  .btn.ghost{background:transparent;border-color:var(--line-strong);color:var(--ink);}
+  .btn.ghost:hover:not(:disabled){background:rgba(27,26,23,.055);}
+  .btn.sm{height:32px;padding:0 12px;font-size:12px;}
+  .btn.xl{height:50px;width:100%;font-size:15px;border-radius:16px;}
+  .btn.primary.xl{background:var(--accent);color:var(--ink);box-shadow:0 10px 24px rgba(255,91,55,.26);}
+  .btn.primary.xl:hover:not(:disabled){background:#ff6b49;}
+  .btn:disabled{opacity:.43;cursor:not-allowed;box-shadow:none !important;}
+
+  /* ===== Editor ===== */
+  .editor{
+    max-width:1280px;
+    margin:0 auto;
+    padding:8px 32px 44px;
+  }
+  .editor-top{
+    display:flex;align-items:center;gap:16px;
+    min-height:42px;margin-bottom:13px;
+  }
+  .file-title{display:flex;align-items:center;gap:10px;min-width:0;flex:1;}
+  .file-kind{
+    flex:none;width:27px;height:27px;border-radius:8px;background:var(--accent-soft);color:var(--accent-dark);
+    display:grid;place-items:center;
+  }
+  .file-kind svg{width:14px;height:14px;}
+  #fileName{font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46%;}
+  .file-meta-inline{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .format-pills{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;}
+  .format-pill{
+    font-family:var(--mono);font-size:10px;color:#5d574d;
+    background:rgba(255,255,255,.6);border:1px solid var(--line);
+    padding:4px 8px;border-radius:999px;white-space:nowrap;
+  }
+
+  .stage-card{
+    border-radius:24px;
+    overflow:hidden;
+    background:var(--dark);
+    box-shadow:0 24px 54px rgba(27,26,23,.2);
+    position:relative;
+  }
+  .stage-media{
+    --bg-thumb:none;
+    position:relative;
+    height:clamp(220px,34vh,340px);
+    background:radial-gradient(circle at 50% 42%, #2d2a25 0%, #171613 68%);
+    overflow:hidden;
+    isolation:isolate;
+  }
+  .stage-media::before{
+    content:"";position:absolute;inset:-48px;z-index:0;pointer-events:none;
+    background-image:var(--bg-thumb);background-size:cover;background-position:center;
+    filter:blur(30px) brightness(.44) saturate(1.25);transform:scale(1.18);
+  }
+  .stage-media::after{
+    content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+    background:radial-gradient(circle at 50% 46%, rgba(18,17,15,.06), rgba(18,17,15,.5) 76%),
+               linear-gradient(to bottom, rgba(15,14,13,.34), rgba(15,14,13,.08) 42%, rgba(15,14,13,.42));
+  }
+  .stage-card.is-audio .stage-media::before,
+  .stage-card.is-audio .stage-media::after{display:none;}
+  .stage-card.is-audio .stage-media{height:186px;}
+  #videoEl{
+    position:relative;z-index:1;
+    width:100%;height:100%;display:block;object-fit:contain;background:transparent;
+  }
+  .media-badge{
+    position:absolute;left:18px;top:16px;z-index:3;
+    display:inline-flex;align-items:center;gap:6px;
+    padding:5px 10px;border-radius:999px;
+    background:rgba(20,19,17,.62);color:#fff;
+    font-size:10.5px;letter-spacing:.05em;
+    backdrop-filter:blur(8px);
+    border:1px solid rgba(255,255,255,.12);
+  }
+  .media-badge i{width:5px;height:5px;border-radius:50%;background:var(--accent);display:block;}
+  .preview-warn{
+    position:absolute;left:50%;top:16px;transform:translateX(-50%);z-index:4;
+    padding:6px 12px;border-radius:999px;background:rgba(255,91,55,.16);color:#ffd4c8;
+    border:1px solid rgba(255,91,55,.32);font-size:11px;backdrop-filter:blur(8px);
+    white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis;
+  }
+  .stage-play{
+    position:absolute;right:18px;bottom:16px;z-index:5;
+    width:44px;height:44px;border-radius:50%;border:none;
+    background:rgba(255,255,255,.94);color:var(--ink);
+    display:grid;place-items:center;
+    box-shadow:0 8px 22px rgba(0,0,0,.28);
+    transition:transform .2s var(--ease), opacity .2s, background .2s;
+  }
+  .stage-play:hover{transform:scale(1.06);background:#fff;}
+  .stage-play svg{width:18px;height:18px;}
+  .stage-media.playing .stage-play{opacity:.62;}
+  .stage-media.playing:hover .stage-play{opacity:1;}
+
+  .audio-stage{
+    position:absolute;inset:0;z-index:1;
+    display:flex;align-items:center;gap:26px;
+    padding:0 44px;color:#fff;
+    background:radial-gradient(circle at 18% 50%, rgba(255,91,55,.15), transparent 36%),
+               radial-gradient(circle at 88% 12%, rgba(244,211,94,.1), transparent 32%);
+  }
+  .audio-cover{
+    flex:none;width:96px;height:96px;border-radius:25px;
+    display:grid;place-items:center;
+    background:linear-gradient(145deg, #ff7a54, #ff5b37 52%, #f4d35e);
+    color:var(--ink);
+    transform:rotate(-4deg);
+    box-shadow:0 18px 40px rgba(255,91,55,.2), inset 0 1px 0 rgba(255,255,255,.38);
+  }
+  .audio-cover svg{width:40px;height:40px;}
+  .audio-info{min-width:0;}
+  .audio-kicker{font-family:var(--mono);font-size:9.5px;letter-spacing:.18em;color:#ff9b82;font-weight:600;}
+  .audio-info b{display:block;font-family:var(--serif);font-size:24px;font-weight:700;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:min(56vw,620px);}
+  .audio-info p{margin:5px 0 0;font-size:12px;color:#a8a296;letter-spacing:.02em;}
+  .audio-bars{display:flex;align-items:center;gap:4px;height:26px;margin-top:13px;}
+  .audio-bars span{
+    display:block;width:3px;border-radius:4px;background:var(--accent);
+    height:var(--h);opacity:.48;transform-origin:center;
+    animation:barPulse .9s ease-in-out infinite alternate;
+    animation-play-state:paused;
+    animation-delay:var(--d);
+  }
+  .audio-stage.playing .audio-bars span{animation-play-state:running;opacity:.95;}
+  @keyframes barPulse{from{transform:scaleY(.45);}to{transform:scaleY(1.08);}}
+
+  /* ===== Timeline ===== */
+  .timeline-card{
+    margin-top:16px;padding:21px 24px 19px;
+    background:var(--paper);
+    border:1px solid var(--line);
+    border-radius:24px;
+    box-shadow:0 10px 30px rgba(27,26,23,.045);
+  }
+  .tl-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:10px;}
+  .tl-head h2{font-family:var(--serif);font-size:21px;font-weight:700;margin:0;letter-spacing:-.01em;line-height:1.3;}
+  .tl-head p{margin:4px 0 0;font-size:11.5px;color:var(--muted);line-height:1.5;}
+  .tl-current{text-align:right;flex:none;white-space:nowrap;}
+  .tl-current-time{display:flex;align-items:baseline;justify-content:flex-end;gap:5px;}
+  .tl-current b{display:block;font-family:var(--mono);font-size:25px;font-weight:700;letter-spacing:-.03em;line-height:1.15;}
+  .tl-current span{font-family:var(--mono);font-size:10.5px;color:var(--faint);}
+  .tl-quick{display:flex;justify-content:flex-end;gap:6px;margin-top:6px;}
+  .tl-quick button{
+    height:25px;padding:0 10px;border-radius:999px;border:1px solid var(--line);
+    background:#fff;color:var(--muted);font-size:10.5px;font-weight:600;
+    transition:border-color .2s, color .2s, background .2s;
+  }
+  .tl-quick button:hover{border-color:rgba(255,91,55,.55);color:var(--accent-dark);background:#fff8f4;}
+
+  .cut-entry{
+    margin-bottom:12px;padding:12px 14px 10px;border-radius:16px;
+    background:#f8f4ec;border:1px solid var(--line);
+  }
+  .cut-entry-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:9px;}
+  .cut-entry-title{font-size:12.5px;font-weight:700;color:var(--ink);letter-spacing:.01em;}
+  .cut-entry-help{font-size:10.5px;color:var(--faint);line-height:1.4;}
+  .cut-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .cut-field{
+    display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 11px;
+    background:#fff;border:1px solid var(--line);border-radius:11px;
+    transition:border-color .2s, box-shadow .2s;
+  }
+  .cut-field:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,91,55,.13);}
+  .cut-field.invalid{border-color:#d9432b;box-shadow:0 0 0 2px rgba(217,67,43,.12);}
+  .cut-field > span{font-size:11px;font-weight:700;color:var(--muted);flex:none;}
+  .cut-field input{
+    width:86px;border:none;background:transparent;outline:none;padding:0;
+    font-family:var(--mono);font-size:14px;font-weight:700;color:var(--ink);
+  }
+  .cut-field input::placeholder{color:#c3bcaf;font-weight:600;}
+  .cut-arrow{color:var(--faint);font-size:13px;}
+  .cut-len{font-family:var(--mono);font-size:11.5px;color:var(--muted);padding:0 4px;white-space:nowrap;}
+  .cut-mode-badge{font-size:9.5px;color:var(--muted);border:1px solid var(--line);background:#fff;padding:3px 7px;border-radius:999px;white-space:nowrap;}
+  .cut-actions{margin-left:auto;display:flex;align-items:center;gap:8px;}
+  .cut-btn{height:36px;padding:0 14px;font-size:12px;}
+  .cut-add{min-width:92px;}
+  .cut-feedback{margin-top:8px;font-size:11px;color:var(--faint);line-height:1.45;min-height:16px;}
+  .cut-feedback.error{color:#c23a22;}
+  .cut-feedback.note{color:#1b6b50;}
+  .tl-scrub-tip{font-size:10.5px;color:var(--faint);white-space:nowrap;}
+
+  .timeline{
+    position:relative;
+    padding:29px 10px 0;
+    outline:none;
+    touch-action:none;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  .track{
+    position:relative;height:112px;border-radius:16px;background:#e9e4da;
+    cursor:ew-resize;touch-action:none;
+    box-shadow:inset 0 0 0 1px rgba(27,26,23,.09);
+  }
+  .track.scrubbing{cursor:grabbing;}
+  .track.is-audio{background:#f8f4ec;}
+  #waveCanvas{position:absolute;inset:0;width:100%;height:100%;border-radius:16px;display:block;pointer-events:none;}
+  .track.is-video #waveCanvas{display:none;}
+  .thumbs{position:absolute;inset:0;display:flex;border-radius:16px;overflow:hidden;pointer-events:none;background:#23211e;}
+  .track.is-audio .thumbs{display:none;}
+  .thumbs img{
+    flex:1 1 0;width:0;height:100%;object-fit:cover;display:block;
+    filter:saturate(.88) contrast(.96) brightness(.94);
+    border-right:1px solid rgba(255,255,255,.14);
+    pointer-events:none;
+  }
+  .thumbs img:last-child{border-right:none;}
+  .thumbs-fallback{
+    position:absolute;inset:0;
+    background:repeating-linear-gradient(135deg, #34302b 0 12px, #2b2824 12px 24px);
+  }
+  .removed-layer{position:absolute;inset:0;border-radius:16px;overflow:hidden;pointer-events:none;z-index:2;}
+  .removed-block{
+    position:absolute;top:0;bottom:0;
+    background:repeating-linear-gradient(135deg, rgba(255,91,55,.42) 0 7px, rgba(255,91,55,.16) 7px 14px);
+    border-left:1.5px solid rgba(217,68,37,.8);
+    border-right:1.5px solid rgba(217,68,37,.8);
+  }
+  .removed-label{
+    position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    white-space:nowrap;padding:3px 8px;border-radius:999px;
+    background:rgba(27,26,23,.76);color:#fff;font-size:10.5px;font-weight:600;letter-spacing:.03em;
+    backdrop-filter:blur(4px);
+  }
+  .selection{
+    position:absolute;top:-4px;bottom:-4px;z-index:4;display:none;pointer-events:none;
+    border-top:3px solid var(--accent);border-bottom:3px solid var(--accent);
+    background:rgba(255,91,55,.14);
+    box-shadow:0 0 0 1px rgba(255,91,55,.32), 0 10px 26px rgba(255,91,55,.16);
+  }
+  .sel-label{
+    position:absolute;left:50%;top:-27px;transform:translateX(-50%);
+    padding:4px 9px;border-radius:999px;background:var(--ink);color:#fff;
+    font-size:11px;font-weight:600;white-space:nowrap;letter-spacing:.01em;
+    box-shadow:0 5px 14px rgba(27,26,23,.2);
+    pointer-events:none;
+  }
+  .selection.narrow .sel-label{left:0;transform:none;}
+  .playhead{
+    position:absolute;top:-9px;bottom:-7px;left:0;width:2px;margin-left:-1px;z-index:6;
+    background:#fff;box-shadow:0 0 0 1.5px var(--ink);pointer-events:none;
+    transform:translateX(0);
+  }
+  .playhead::before{
+    content:"";position:absolute;left:50%;top:-5px;width:10px;height:10px;border-radius:50%;
+    transform:translateX(-50%);background:#fff;border:2px solid var(--ink);
+    box-shadow:0 2px 6px rgba(0,0,0,.2);
+  }
+  .ruler{position:relative;height:27px;margin-top:5px;pointer-events:none;}
+  .ruler-tick{position:absolute;top:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:3px;}
+  .ruler-tick i{display:block;width:1px;height:4px;background:rgba(27,26,23,.26);}
+  .ruler-tick span{font-family:var(--mono);font-size:9.5px;color:var(--faint);white-space:nowrap;line-height:1;}
+  .ruler-tick.first{transform:none;align-items:flex-start;}
+  .ruler-tick.last{transform:translateX(-100%);align-items:flex-end;}
+
+  .tl-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:10px;flex-wrap:wrap;}
+  .transport{display:flex;align-items:center;gap:8px;flex:none;}
+  .icon-btn{
+    width:32px;height:32px;border-radius:50%;border:1px solid var(--line);
+    background:transparent;color:var(--ink);display:grid;place-items:center;
+    transition:background .2s, transform .2s;
+  }
+  .icon-btn:hover{background:rgba(27,26,23,.06);transform:translateY(-1px);}
+  .icon-btn svg{width:14px;height:14px;}
+  .play-btn{
+    width:38px;height:38px;border-radius:50%;border:none;background:var(--ink);color:#fff;
+    display:grid;place-items:center;box-shadow:0 6px 14px rgba(27,26,23,.2);
+    transition:transform .2s var(--ease), background .2s;
+  }
+  .play-btn:hover{transform:scale(1.06);background:#2b2925;}
+  .play-btn svg{width:16px;height:16px;}
+  .transport-time{font-family:var(--mono);font-size:11.5px;color:var(--faint);margin-left:4px;white-space:nowrap;}
+  .transport-time b{color:var(--ink);font-weight:700;}
+
+  /* ===== Bottom grid ===== */
+  .bottom-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:16px;margin-top:16px;align-items:stretch;}
+  .card{
+    background:var(--paper);border:1px solid var(--line);border-radius:24px;
+    padding:21px 23px;box-shadow:0 10px 30px rgba(27,26,23,.04);
+  }
+  .card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:13px;}
+  .card-head h3,.export-top h3{font-family:var(--serif);font-size:19px;font-weight:700;margin:0;letter-spacing:-.01em;}
+  .card-head p{margin:4px 0 0;font-size:11.5px;color:var(--muted);line-height:1.5;}
+  .count-badge{
+    flex:none;font-family:var(--mono);font-size:10.5px;font-weight:700;color:var(--accent-dark);
+    background:var(--accent-soft);padding:4px 9px;border-radius:999px;margin-top:2px;
+  }
+  .removed-list{max-height:196px;overflow:auto;padding-right:3px;}
+  .removed-list::-webkit-scrollbar{width:5px;}
+  .removed-list::-webkit-scrollbar-thumb{background:rgba(27,26,23,.16);border-radius:99px;}
+  .list-empty{
+    display:flex;align-items:center;gap:11px;
+    padding:17px 15px;border-radius:14px;
+    border:1px dashed rgba(27,26,23,.18);
+    background:rgba(255,255,255,.36);
+    color:var(--muted);font-size:12px;line-height:1.65;
+  }
+  .list-empty svg{width:22px;height:22px;flex:none;color:var(--faint);}
+  .removed-item{
+    display:flex;align-items:center;gap:11px;
+    padding:9px 11px;margin-bottom:8px;border-radius:14px;
+    background:#fff;border:1px solid var(--line);
+  }
+  .removed-item:last-child{margin-bottom:0;}
+  .removed-index{
+    flex:none;width:27px;height:27px;border-radius:9px;
+    background:var(--accent-soft);color:var(--accent-dark);
+    display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;
+  }
+  .removed-times{min-width:0;flex:1;}
+  .removed-times b{display:block;font-family:var(--mono);font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .removed-times b i{font-style:normal;color:var(--faint);font-weight:400;padding:0 2px;}
+  .removed-times span{display:block;margin-top:2px;font-size:10.5px;color:var(--muted);}
+  .undo-btn{
+    flex:none;display:inline-flex;align-items:center;gap:4px;
+    height:29px;padding:0 9px;border-radius:999px;
+    border:1px solid var(--line);background:transparent;color:var(--muted);
+    font-size:11px;font-weight:600;transition:background .2s, color .2s, border-color .2s;
+  }
+  .undo-btn:hover{background:#f4f0e8;color:var(--ink);border-color:var(--line-strong);}
+  .undo-btn svg{width:12px;height:12px;}
+
+  .export-card{display:flex;flex-direction:column;}
+  .export-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:11px;}
+  .export-format{font-family:var(--mono);font-size:10px;font-weight:700;color:var(--muted);border:1px solid var(--line);padding:4px 8px;border-radius:999px;background:rgba(255,255,255,.5);}
+  .equation{
+    display:flex;align-items:flex-end;justify-content:space-between;gap:8px;
+    padding:12px 14px;border-radius:16px;background:#f4f0e7;
+  }
+  .eq-item{display:flex;flex-direction:column;gap:2px;min-width:0;}
+  .eq-item span{font-size:10.5px;color:var(--muted);letter-spacing:.03em;}
+  .eq-item b{font-family:var(--mono);font-size:16px;font-weight:700;letter-spacing:-.03em;white-space:nowrap;}
+  .eq-item.keep b{color:var(--accent-dark);}
+  .eq-op{font-size:13px;color:var(--faint);padding-bottom:2px;flex:none;}
+  .mode-box{display:grid;gap:7px;margin-top:10px;}
+  .mode-opt{
+    display:flex;align-items:flex-start;gap:10px;
+    padding:9px 11px;border-radius:13px;border:1px solid var(--line);
+    background:#fff;cursor:pointer;transition:border-color .2s, background .2s, box-shadow .2s;
+  }
+  .mode-opt input{position:absolute;opacity:0;pointer-events:none;}
+  .mode-opt.selected{border-color:rgba(255,91,55,.62);background:#fff8f4;box-shadow:0 0 0 1px rgba(255,91,55,.13);}
+  .radio-ui{
+    flex:none;width:16px;height:16px;border-radius:50%;margin-top:2px;
+    border:1.5px solid #b4ad9f;background:#fff;position:relative;transition:border-color .2s, background .2s;
+  }
+  .mode-opt input:checked + .radio-ui{border-color:var(--accent);background:var(--accent);box-shadow:inset 0 0 0 3px #fff;}
+  .mode-opt input:focus-visible + .radio-ui{outline:2px solid var(--accent);outline-offset:2px;}
+  .mode-copy{min-width:0;}
+  .mode-copy b{display:block;font-size:12.5px;font-weight:700;line-height:1.45;}
+  .mode-copy em{font-style:normal;font-size:9.5px;font-weight:700;color:var(--accent-dark);background:var(--accent-soft);padding:2px 6px;border-radius:999px;margin-left:4px;vertical-align:1px;white-space:nowrap;}
+  .mode-copy small{display:block;margin-top:2px;font-size:11px;line-height:1.55;color:var(--muted);}
+  .audio-note{
+    display:flex;align-items:center;gap:8px;margin-top:10px;
+    padding:11px 12px;border-radius:13px;
+    background:var(--green-soft);border:1px solid rgba(33,147,107,.2);
+    color:#1b6b50;font-size:11.5px;line-height:1.5;
+  }
+  .audio-note svg{width:16px;height:16px;flex:none;}
+  .export-card .btn.xl{margin-top:12px;}
+  .export-foot{margin:9px 0 0;text-align:center;font-size:10.5px;line-height:1.5;color:var(--faint);}
+
+  .site-footer{text-align:center;color:var(--faint);font-size:11px;padding:0 20px 24px;letter-spacing:.02em;}
+  .editor + .site-footer{padding-top:0;}
+
+  /* ===== Overlays ===== */
+  .overlay{
+    position:fixed;inset:0;z-index:100;
+    display:flex;align-items:center;justify-content:center;padding:20px;
+    background:rgba(18,17,15,.58);backdrop-filter:blur(10px);
+  }
+  @keyframes popIn{from{transform:translateY(12px) scale(.975);}to{transform:none;}}
+  .progress-card{
+    width:min(430px,100%);text-align:center;
+    background:var(--paper);border-radius:28px;padding:32px 30px 26px;
+    box-shadow:0 32px 80px rgba(0,0,0,.28);
+    animation:popIn .28s var(--ease);
+  }
+  .progress-mark{
+    width:56px;height:56px;border-radius:18px;margin:0 auto 16px;
+    background:var(--accent-soft);color:var(--accent-dark);
+    display:grid;place-items:center;transform:rotate(-4deg);
+  }
+  .progress-mark svg{width:26px;height:26px;}
+  .kicker{font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.16em;color:var(--accent-dark);margin:0 0 8px;}
+  .progress-card h3{font-family:var(--serif);font-size:24px;font-weight:700;margin:0;letter-spacing:-.01em;}
+  .progress-sub{margin:7px 0 20px;font-size:12px;color:var(--muted);line-height:1.6;min-height:19px;}
+  .progress-bar{height:8px;border-radius:99px;background:#e8e2d7;overflow:hidden;}
+  .progress-bar i{display:block;height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,var(--accent),#ff956f);transition:width .28s ease;}
+  .progress-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:9px;font-family:var(--mono);font-size:10px;color:var(--faint);}
+  .progress-meta span:first-child{color:var(--ink);font-weight:700;}
+  .progress-meta span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:80%;}
+
+  .result-card{
+    position:relative;width:min(520px,100%);text-align:center;
+    background:var(--paper);border-radius:30px;padding:30px 32px 24px;
+    box-shadow:0 32px 80px rgba(0,0,0,.3);
+    animation:popIn .32s var(--ease);
+    max-height:calc(100vh - 32px);overflow:auto;
+  }
+  .modal-close{
+    position:absolute;right:16px;top:16px;width:32px;height:32px;border-radius:50%;
+    border:none;background:rgba(27,26,23,.06);color:var(--muted);display:grid;place-items:center;
+    transition:background .2s, color .2s;
+  }
+  .modal-close:hover{background:rgba(27,26,23,.11);color:var(--ink);}
+  .modal-close svg{width:14px;height:14px;}
+  .result-check{
+    width:60px;height:60px;border-radius:50%;margin:0 auto 14px;
+    background:var(--green-soft);color:var(--green);display:grid;place-items:center;
+    box-shadow:0 0 0 8px rgba(33,147,107,.07);
+  }
+  .result-check svg{width:27px;height:27px;}
+  .result-card h3{font-family:var(--serif);font-size:29px;font-weight:800;margin:0;letter-spacing:-.01em;}
+  .result-sub{margin:7px 0 17px;font-size:12.5px;color:var(--muted);}
+  .result-file{
+    display:flex;align-items:center;gap:12px;text-align:left;
+    padding:12px 14px;border-radius:17px;background:#fff;border:1px solid var(--line);
+  }
+  .result-file-icon{
+    flex:none;width:41px;height:41px;border-radius:12px;background:var(--accent-soft);color:var(--accent-dark);
+    display:grid;place-items:center;
+  }
+  .result-file-icon svg{width:19px;height:19px;}
+  .result-file div:last-child{min-width:0;}
+  .result-file b{display:block;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .result-file span{display:block;margin-top:3px;font-size:11px;color:var(--muted);}
+  .result-note{
+    margin-top:11px;padding:10px 12px;border-radius:13px;text-align:left;
+    background:#fff4e8;border:1px solid #ffe0c8;color:#85461f;
+    font-size:11.5px;line-height:1.65;
+  }
+  .result-path{margin-top:11px;padding:10px 12px;border-radius:13px;background:#f3eee4;text-align:left;}
+  .result-path span{display:block;font-size:9.5px;color:var(--faint);letter-spacing:.06em;margin-bottom:3px;}
+  .result-path code{display:block;font-family:var(--mono);font-size:11px;line-height:1.5;color:#514c44;word-break:break-all;}
+  .result-actions{display:flex;gap:9px;margin-top:16px;}
+  .result-actions .btn{flex:1;height:45px;}
+  .link-btn{margin-top:12px;border:none;background:none;color:var(--muted);font-size:11.5px;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:4px;}
+  .link-btn:hover{color:var(--ink);}
+
+  .toast{
+    position:fixed;left:50%;bottom:28px;z-index:200;
+    transform:translate(-50%,16px);opacity:0;pointer-events:none;
+    max-width:min(620px,86vw);
+    padding:11px 18px;border-radius:999px;
+    background:var(--ink);color:#fff;font-size:12.5px;line-height:1.45;text-align:center;
+    box-shadow:0 16px 38px rgba(0,0,0,.26);
+    transition:opacity .22s, transform .22s var(--ease);
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0);}
+  body.modal-open{overflow:hidden;}
+
+  /* ===== Responsive ===== */
+  @media (max-width:980px){
+    .home{grid-template-columns:1fr;gap:38px;padding-top:24px;min-height:auto;}
+    .home-copy{padding-top:6px;}
+    .home h1{font-size:clamp(42px,8vw,62px);}
+    .lede{max-width:620px;}
+    .steps{max-width:620px;}
+    .dropzone{min-height:470px;}
+    .bottom-grid{grid-template-columns:1fr;}
+    .format-pills{display:none;}
+    #fileName{max-width:60%;}
+  }
+  @media (max-width:680px){
+    .topbar{padding:15px 18px 6px;}
+    .brand-sub{display:none;}
+    .brand-name{font-size:22px;}
+    .local-pill{font-size:10.5px;padding:6px 10px;}
+    .home{padding:24px 16px 30px;gap:30px;}
+    .eyebrow{font-size:10px;margin-bottom:15px;}
+    .home h1{font-size:42px;}
+    .lede{font-size:14.5px;margin-top:20px;}
+    .dropzone{padding:26px 20px 20px;border-radius:25px;min-height:auto;}
+    .drop-top h3{font-size:22px;}
+    .art-track{height:72px;}
+    .editor{padding:4px 14px 34px;}
+    .editor-top{gap:10px;flex-wrap:wrap;margin-bottom:11px;}
+    .file-title{order:2;width:100%;flex:auto;}
+    #fileName{max-width:64%;}
+    .file-meta-inline{display:none;}
+    .stage-media{height:230px;}
+    .stage-card.is-audio .stage-media{height:160px;}
+    .audio-stage{padding:0 22px;gap:16px;}
+    .audio-cover{width:70px;height:70px;border-radius:19px;}
+    .audio-cover svg{width:30px;height:30px;}
+    .audio-info b{font-size:18px;max-width:56vw;}
+    .timeline-card{padding:17px 13px 15px;border-radius:20px;}
+    .tl-head h2{font-size:18px;}
+    .tl-current b{font-size:20px;}
+    .timeline{padding-left:4px;padding-right:4px;}
+    .track{height:94px;}
+    .tl-foot{gap:10px;}
+    .tl-scrub-tip{display:none;}
+    .cut-entry{padding:11px 11px 9px;}
+    .cut-actions{margin-left:0;width:100%;justify-content:flex-end;}
+    .card{padding:17px 16px;border-radius:20px;}
+    .eq-item b{font-size:14px;}
+    .result-card{padding:26px 20px 20px;border-radius:24px;}
+    .result-card h3{font-size:24px;}
+    .result-actions{flex-direction:column;}
+    .sel-label{font-size:10px;}
+  }
+  .file-warn{
+    position:sticky;top:0;z-index:999;padding:9px 18px;text-align:center;
+    background:#c23a22;color:#fff;font-size:12.5px;font-weight:600;line-height:1.55;
+  }
+  @media (max-width:880px){
+    .file-warn{font-size:11.5px;padding:8px 12px;}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 34 34" aria-hidden="true">
+      <rect width="34" height="34" rx="10" fill="#1b1a17"/>
+      <path d="M7.5 20v-6M11.5 23V11M15.5 19v-4" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".5"/>
+      <path d="M19 4.8L14.6 29.2" stroke="#ff5b37" stroke-width="2.7" stroke-linecap="round"/>
+      <circle cx="24" cy="13" r="2.1" fill="#ff5b37"/>
+      <path d="M23.2 16.5V28" stroke="#ff5b37" stroke-width="2.4" stroke-linecap="round"/>
+    </svg>
+    <span class="brand-name">切口</span>
+    <span class="brand-sub">本地音视频裁剪</span>
+  </div>
+  <div class="local-pill"><i></i>全程本机处理 · 文件不上传云端</div>
+</header>
+
+<!-- ===== View: Home ===== -->
+<main id="homeView" class="home">
+  <section class="home-copy">
+    <p class="eyebrow">音视频 · 只裁不要的那一段</p>
+    <h1>把不要的<br>那一段，<br><span class="mark">干脆裁掉。<svg viewBox="0 0 240 16" preserveAspectRatio="none" aria-hidden="true"><path d="M4 11 C58 3 168 3 236 10"/></svg></span></h1>
+    <p class="lede">上传一段音频或视频，输入要裁掉的开始和结束时间。剩下的自动接起来导出，不加水印，不改其他内容。</p>
+    <div class="steps">
+      <div class="step"><span class="step-num">01</span><div><b>上传素材</b><p>音频、视频都行，文件只留在这台电脑里</p></div></div>
+      <div class="step"><span class="step-num">02</span><div><b>输入要裁掉的时间</b><p>预览好位置，填上从哪儿到哪儿，可以连续裁掉多处</p></div></div>
+      <div class="step"><span class="step-num">03</span><div><b>导出剩下的</b><p>自动拼好，保持原格式；默认不重编码</p></div></div>
+    </div>
+  </section>
+
+  <section class="home-card">
+    <div class="drop-corner">LOCAL ONLY</div>
+    <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="选择或拖入音频、视频文件">
+      <div class="drop-top">
+        <div class="drop-icon">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v2.5A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </div>
+        <h3>把文件拖到这里</h3>
+        <p>或点击选择本地音频 / 视频</p>
+        <span class="btn primary">
+          选择文件
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </div>
+      <div class="drop-art" aria-hidden="true">
+        <div class="art-panel">
+          <div class="art-head"><span class="art-dot"></span><span>一段素材</span><span class="art-time">03:24</span></div>
+          <div class="art-track">
+            <div class="art-wave">
+              <span style="--h:22%"></span><span style="--h:38%"></span><span style="--h:56%"></span><span style="--h:34%"></span><span style="--h:68%"></span><span style="--h:82%"></span><span style="--h:48%"></span><span style="--h:30%"></span><span style="--h:60%"></span><span style="--h:76%"></span><span style="--h:42%"></span><span style="--h:24%"></span><span style="--h:36%"></span><span style="--h:58%"></span><span style="--h:74%"></span><span style="--h:50%"></span><span style="--h:66%"></span><span style="--h:88%"></span><span style="--h:54%"></span><span style="--h:38%"></span><span style="--h:70%"></span><span style="--h:46%"></span><span style="--h:28%"></span><span style="--h:52%"></span><span style="--h:36%"></span><span style="--h:20%"></span>
+            </div>
+            <div class="art-remove"><span>不要的</span></div>
+            <div class="art-scissors">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="6.5" cy="7" r="2.5" stroke="currentColor" stroke-width="2"/><circle cx="6.5" cy="17" r="2.5" stroke="currentColor" stroke-width="2"/><path d="M8.7 8.5 20 18M8.7 15.5 20 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+          <div class="art-foot"><span class="art-chip">音频</span><span class="art-chip">视频</span><span class="art-foot-text">填个时间，就裁掉</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="format-strip">支持 <b>MP3 · WAV · M4A · FLAC</b> 及 <b>MP4 · MOV · MKV · WebM</b> 等常见格式</div>
+  </section>
+</main>
+
+<!-- ===== View: Editor ===== -->
+<main id="editorView" class="editor hidden">
+  <div class="editor-top">
+    <button class="btn ghost sm" id="backBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      换一个文件
+    </button>
+    <div class="file-title">
+      <span class="file-kind" id="fileKindIcon"></span>
+      <b id="fileName">素材</b>
+      <span class="file-meta-inline" id="fileMetaInline"></span>
+    </div>
+    <div class="format-pills" id="formatPills"></div>
+  </div>
+
+  <section class="stage-card" id="stageCard">
+    <div class="stage-media" id="stageMedia">
+      <video id="videoEl" playsinline preload="metadata"></video>
+      <div class="audio-stage hidden" id="audioStage">
+        <div class="audio-cover">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 18V6.5L19 4v11.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.8" stroke="currentColor" stroke-width="2"/><circle cx="16.5" cy="15.5" r="2.8" stroke="currentColor" stroke-width="2"/></svg>
+        </div>
+        <div class="audio-info">
+          <span class="audio-kicker">AUDIO</span>
+          <b id="audioTitle">音频文件</b>
+          <p id="audioSub"></p>
+          <div class="audio-bars" id="audioBars"></div>
+        </div>
+      </div>
+      <div class="media-badge" id="mediaBadge"><i></i>视频</div>
+      <div class="preview-warn hidden" id="previewWarn">当前浏览器无法预览这个格式，但仍可输入时间裁剪导出</div>
+      <button class="stage-play" id="stagePlayBtn" type="button" aria-label="播放或暂停"></button>
+    </div>
+  </section>
+
+  <section class="timeline-card">
+    <div class="tl-head">
+      <div>
+        <h2>在时间轴上找到不要的部分</h2>
+        <p id="tlHint">拖动或点击进度条预览当前位置；在下面输入要裁掉的开始和结束时间</p>
+      </div>
+      <div class="tl-current">
+        <div class="tl-current-time"><b id="curTimeBig">00:00.0</b><span>/ <span id="durTime">00:00.0</span></span></div>
+        <div class="tl-quick">
+          <button id="setStartBtn" type="button" title="把当前预览位置填入开始时间">设为开始</button>
+          <button id="setEndBtn" type="button" title="把当前预览位置填入结束时间">设为结束</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="cut-entry" id="cutEntry">
+      <div class="cut-entry-head">
+        <span class="cut-entry-title">输入要裁掉的时间段</span>
+        <span class="cut-entry-help">支持秒数或时间码：12.5、1:02.5、00:01:02.5（精确到 0.001 秒）</span>
+      </div>
+      <div class="cut-row">
+        <label class="cut-field" id="cutStartField">
+          <span>从</span>
+          <input id="cutStartInput" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="00:12.5" aria-label="裁掉开始时间">
+        </label>
+        <span class="cut-arrow">→</span>
+        <label class="cut-field" id="cutEndField">
+          <span>到</span>
+          <input id="cutEndInput" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="00:18.0" aria-label="裁掉结束时间">
+        </label>
+        <span class="cut-len" id="cutLen">未填写</span>
+        <span class="cut-mode-badge hidden" id="cutModeBadge">关键帧对齐</span>
+        <span class="cut-actions">
+          <button class="btn ghost cut-btn" id="clearCutBtn" type="button">清空</button>
+          <button class="btn accent cut-btn cut-add" id="addRangeBtn" type="button" disabled>裁掉这段</button>
+        </span>
+      </div>
+      <div class="cut-feedback" id="cutFeedback">填好开始和结束时间后，这里会显示将要裁掉多长</div>
+    </div>
+
+    <div class="timeline" id="timeline" tabindex="0" aria-label="预览时间轴">
+      <div class="track" id="track">
+        <canvas id="waveCanvas"></canvas>
+        <div class="thumbs" id="thumbs"></div>
+        <div class="removed-layer" id="removedLayer"></div>
+        <div class="selection" id="selection">
+          <div class="sel-label" id="selLabel"></div>
+        </div>
+        <div class="playhead" id="playhead"></div>
+      </div>
+      <div class="ruler" id="ruler"></div>
+    </div>
+
+    <div class="tl-foot">
+      <div class="transport">
+        <button class="icon-btn" id="skipBackBtn" type="button" title="后退 1 秒（←）" aria-label="后退 1 秒">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M11 6H5v6M5.5 11.5A7 7 0 1 1 7 17" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="play-btn" id="playBtn" type="button" title="播放 / 暂停（空格）" aria-label="播放或暂停"></button>
+        <button class="icon-btn" id="skipFwdBtn" type="button" title="前进 1 秒（→）" aria-label="前进 1 秒">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13 6h6v6M18.5 11.5A7 7 0 1 0 17 17" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <span class="transport-time"><b id="curTimeSmall">00:00.0</b> / <span id="durTimeSmall">00:00.0</span></span>
+      </div>
+      <span class="tl-scrub-tip">按住时间轴左右拖动，可连续预览</span>
+    </div>
+  </section>
+
+  <div class="bottom-grid">
+    <section class="card removed-card">
+      <div class="card-head">
+        <div>
+          <h3>已标记裁掉</h3>
+          <p>可以连续裁掉多处，导出时会自动把剩下的部分拼好</p>
+        </div>
+        <span class="count-badge" id="removedCount">0 段</span>
+      </div>
+      <div class="removed-list" id="removedList"></div>
+    </section>
+
+    <section class="card export-card">
+      <div class="export-top">
+        <h3>导出剩余部分</h3>
+        <span class="export-format" id="exportFormat">MP4</span>
+      </div>
+      <div class="equation">
+        <div class="eq-item"><span>原片</span><b id="statOriginal">00:00.0</b></div>
+        <span class="eq-op">−</span>
+        <div class="eq-item"><span>裁掉</span><b id="statRemoved">00:00.0</b></div>
+        <span class="eq-op">=</span>
+        <div class="eq-item keep"><span>导出</span><b id="statKeep">00:00.0</b></div>
+      </div>
+      <div class="mode-box" id="modeBox">
+        <label class="mode-opt selected">
+          <input type="radio" name="mode" value="lossless" checked>
+          <span class="radio-ui"></span>
+          <span class="mode-copy"><b>无损裁剪 <em>推荐</em></b><small id="modeLosslessDesc">不重编码，画质和编码不变；切点自动对齐关键帧</small></span>
+        </label>
+        <label class="mode-opt">
+          <input type="radio" name="mode" value="precise">
+          <span class="radio-ui"></span>
+          <span class="mode-copy"><b>精准切点</b><small>严格按你输入的时间裁掉，需要重新编码，画质接近原片</small></span>
+        </label>
+      </div>
+      <div class="audio-note hidden" id="audioNote">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>无损直拼，不重新编码，保留原始音质与格式</span>
+      </div>
+      <button class="btn primary xl" id="exportBtn" type="button" disabled>
+        <span id="exportBtnText">先输入要裁掉的时间段</span>
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <p class="export-foot">导出到本工具目录的「导出文件」文件夹 · 原文件不会被修改</p>
+    </section>
+  </div>
+</main>
+
+<footer class="site-footer">切口 v1.0 · 所有处理都在本机完成，文件不会离开这台电脑</footer>
+
+<!-- ===== Progress overlay ===== -->
+<div class="overlay hidden" id="progressOverlay" role="dialog" aria-modal="true" aria-labelledby="progressTitle">
+  <div class="progress-card">
+    <div class="progress-mark">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="6.5" cy="7" r="2.5" stroke="currentColor" stroke-width="2"/><circle cx="6.5" cy="17" r="2.5" stroke="currentColor" stroke-width="2"/><path d="M8.7 8.5 20 18M8.7 15.5 20 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </div>
+    <p class="kicker" id="progressKicker">PROCESSING</p>
+    <h3 id="progressTitle">正在处理…</h3>
+    <p class="progress-sub" id="progressMsg">请稍等</p>
+    <div class="progress-bar"><i id="progressFill"></i></div>
+    <div class="progress-meta"><span id="progressPct">0%</span><span id="progressSize"></span></div>
+  </div>
+</div>
+
+<!-- ===== Result overlay ===== -->
+<div class="overlay hidden" id="resultOverlay" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+  <div class="result-card">
+    <button class="modal-close" id="resultClose" type="button" aria-label="关闭">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </button>
+    <div class="result-check">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <p class="kicker">EXPORTED</p>
+    <h3 id="resultTitle">裁好了，剩下的都在这儿。</h3>
+    <p class="result-sub" id="resultSub"></p>
+    <div class="result-file">
+      <div class="result-file-icon" id="resultFileIcon"></div>
+      <div>
+        <b id="resultName"></b>
+        <span id="resultMeta"></span>
+      </div>
+    </div>
+    <div class="result-note hidden" id="resultNote"></div>
+    <div class="result-path"><span>保存位置</span><code id="resultPath"></code></div>
+    <div class="result-actions">
+      <button class="btn primary" id="openFolderBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.2l2 2H18a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5v-9Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        打开所在文件夹
+      </button>
+      <a class="btn ghost" id="downloadBtn" href="#" download>
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        再下载一份
+      </a>
+    </div>
+    <button class="link-btn" id="continueBtn" type="button">留在当前页面继续调整</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="fileInput" class="hidden" accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.wma,.aiff,.aif,.amr,.m4b,.mp4,.m4v,.mov,.mkv,.webm,.avi,.flv,.ts,.mts,.m2ts,.wmv,.mpg,.mpeg,.3gp,.ogv">
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const MIN_KEEP = 0.3;
+  const MAX_UPLOAD = 20 * 1024 * 1024 * 1024;
+  const ALLOWED_EXTS = new Set(["mp3","wav","m4a","aac","flac","ogg","opus","wma","aiff","aif","amr","m4b","mp4","m4v","mov","mkv","webm","avi","flv","ts","mts","m2ts","wmv","mpg","mpeg","3gp","ogv"]);
+
+  const ICONS = {
+    play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.2 5.4c0-.9 1-1.5 1.8-1L18.8 11c.7.4.7 1.5 0 1.9L10 19.6c-.8.5-1.8-.1-1.8-1V5.4Z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>',
+    video: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="5.5" width="12.5" height="13" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="m16 10.2 4.5-2.5v8.6L16 13.8" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+    audio: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 18V6.5L19 4v11.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.8" stroke="currentColor" stroke-width="2"/><circle cx="16.5" cy="15.5" r="2.8" stroke="currentColor" stroke-width="2"/></svg>',
+    undo: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 7 4.5 11.5 9 16M5 11.5h8.5a5 5 0 0 1 0 10H10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    empty: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="3" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3.5 3.5"/><path d="M8.5 12h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
+  };
+
+  const media = $("#videoEl");
+  const dropzone = $("#dropzone");
+  const fileInput = $("#fileInput");
+  const homeView = $("#homeView");
+  const editorView = $("#editorView");
+  const progressOverlay = $("#progressOverlay");
+  const resultOverlay = $("#resultOverlay");
+  const track = $("#track");
+  const timeline = $("#timeline");
+  const selection = $("#selection");
+  const selLabel = $("#selLabel");
+  const removedLayer = $("#removedLayer");
+  const playhead = $("#playhead");
+  const thumbsEl = $("#thumbs");
+  const waveCanvas = $("#waveCanvas");
+  const rulerEl = $("#ruler");
+  const cutStartInput = $("#cutStartInput");
+  const cutEndInput = $("#cutEndInput");
+  const cutStartField = $("#cutStartField");
+  const cutEndField = $("#cutEndField");
+  const cutFeedback = $("#cutFeedback");
+  const cutModeBadge = $("#cutModeBadge");
+  const cutLen = $("#cutLen");
+  const addRangeBtn = $("#addRangeBtn");
+  const modeInputs = $$('input[name="mode"]');
+
+  const state = {
+    item: null,
+    ranges: [],
+    draft: null,
+    cutError: "",
+    cutNote: "",
+    mode: "lossless",
+    playing: false,
+    previewUnavailable: false,
+    currentTime: 0,
+    pendingSeek: null,
+    uploading: false,
+    exporting: false,
+    exportedOnce: false,
+    analyzingTimer: null,
+    activeJob: null,
+    lastResult: null,
+    raf: 0,
+    toastTimer: 0
+  };
+  let uidSeq = 0;
+
+  // ---------- helpers ----------
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const roundT = (t) => Math.round(t * 1000) / 1000;
+  const round1 = (t) => Math.round(t * 10) / 10;
+  const pad2 = (n) => String(n).padStart(2, "0");
+
+  function fmtTime(sec, tenths = true) {
+    sec = Math.max(0, Number(sec) || 0);
+    const totalTenths = Math.round(sec * 10);
+    const h = Math.floor(totalTenths / 36000);
+    const m = Math.floor((totalTenths % 36000) / 600);
+    const s = Math.floor((totalTenths % 600) / 10);
+    const d = totalTenths % 10;
+    const base = h > 0 ? `${h}:${pad2(m)}:${pad2(s)}` : `${pad2(m)}:${pad2(s)}`;
+    return tenths ? `${base}.${d}` : base;
+  }
+
+  function fmtTimeInput(sec) {
+    sec = Math.max(0, Number(sec) || 0);
+    const ms = Math.round(sec * 1000);
+    const h = Math.floor(ms / 3600000);
+    const m = Math.floor((ms % 3600000) / 60000);
+    const s = Math.floor((ms % 60000) / 1000);
+    const r = ms % 1000;
+    const base = h > 0 ? `${h}:${pad2(m)}:${pad2(s)}` : `${pad2(m)}:${pad2(s)}`;
+    let frac = String(r).padStart(3, "0").replace(/0+$/, "");
+    if (!frac) frac = "0";
+    return `${base}.${frac}`;
+  }
+
+  function fmtRuler(t, step) {
+    const sec = Math.max(0, t);
+    if (step < 1) return `${pad2(Math.floor(sec / 60))}:${pad2(Math.floor(sec % 60))}.${Math.round((sec % 1) * 10)}`;
+    const total = Math.round(sec);
+    const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+    return h > 0 ? `${h}:${pad2(m)}:${pad2(s)}` : `${pad2(m)}:${pad2(s)}`;
+  }
+
+  function fmtShort(sec) {
+    const total = Math.max(0, Math.round(Number(sec) || 0));
+    const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+    return h > 0 ? `${h}:${pad2(m)}:${pad2(s)}` : `${pad2(m)}:${pad2(s)}`;
+  }
+
+  function oneDecimal(n) {
+    return (Math.round(n * 10) / 10).toFixed(1);
+  }
+
+  function humanSize(n) {
+    n = Number(n) || 0;
+    if (n < 1024) return `${Math.round(n)} B`;
+    const units = ["KB", "MB", "GB", "TB"];
+    let i = -1;
+    do { n /= 1024; i++; } while (n >= 1024 && i < units.length - 1);
+    return `${n >= 100 ? n.toFixed(0) : n >= 10 ? n.toFixed(1) : n.toFixed(2)} ${units[i]}`;
+  }
+
+  function fmtBitrate(bps) {
+    const n = Number(bps) || 0;
+    if (!n) return "";
+    if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} Mbps`;
+    return `${Math.round(n / 1000)} kbps`;
+  }
+
+  function channelLabel(n) {
+    if (n === 1) return "单声道";
+    if (n === 2) return "双声道";
+    if (n > 2) return `${n} 声道`;
+    return "";
+  }
+
+  function parseTime(str) {
+    if (str == null) return null;
+    let s = String(str).trim().replace(/：/g, ":").replace(/，/g, ".").replace(/,/g, ".");
+    if (!s) return null;
+    if (/^\d+(\.\d+)?$/.test(s)) return parseFloat(s);
+    const parts = s.split(":");
+    if (parts.length < 2 || parts.length > 3) return null;
+    if (!parts.every(p => /^\d+(\.\d+)?$/.test(p))) return null;
+    const nums = parts.map(Number);
+    if (nums.length === 2) return nums[0] * 60 + nums[1];
+    return nums[0] * 3600 + nums[1] * 60 + nums[2];
+  }
+
+  function toast(msg, duration = 2600) {
+    const el = $("#toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => el.classList.remove("show"), duration);
+  }
+
+  function sleep(ms) { return new Promise(res => setTimeout(res, ms)); }
+
+  function extOf(name) {
+    const idx = name.lastIndexOf(".");
+    return idx >= 0 ? name.slice(idx).toLowerCase() : "";
+  }
+
+  function validateFile(file) {
+    if (!file) return "没有选择文件";
+    const ext = extOf(file.name).replace(".", "");
+    const mimeOk = (file.type || "").startsWith("audio/") || (file.type || "").startsWith("video/");
+    if (!ALLOWED_EXTS.has(ext) && !mimeOk) return "这个文件看起来不是音频或视频，换一个试试";
+    if (file.size <= 0) return "这个文件是空的";
+    if (file.size > MAX_UPLOAD) return "文件超过 20 GB，暂不支持";
+    return "";
+  }
+
+  // ---------- ranges ----------
+  function mergeRanges(list, gap = 0.02) {
+    if (!state.item) return [];
+    const D = state.item.duration;
+    const cleaned = [];
+    for (const r of list || []) {
+      let a = Number(r.start), b = Number(r.end);
+      if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+      a = clamp(a, 0, D); b = clamp(b, 0, D);
+      if (a > b) [a, b] = [b, a];
+      if (b - a <= 0.011) continue;
+      if (cleaned.length && a <= cleaned[cleaned.length - 1].end + gap) {
+        cleaned[cleaned.length - 1].end = Math.max(cleaned[cleaned.length - 1].end, b);
+      } else {
+        cleaned.push({ start: a, end: b });
+      }
+    }
+    return cleaned.map(r => ({ ...r, uid: "r" + (++uidSeq) }));
+  }
+
+  function effectiveRanges() {
+    const arr = state.ranges.slice();
+    const d = state.draft;
+    if (d && d.end - d.start > 0.011) arr.push(d);
+    return mergeRanges(arr);
+  }
+
+  function totalsFrom(ranges) {
+    const D = state.item ? state.item.duration : 0;
+    const removed = ranges.reduce((s, r) => s + (r.end - r.start), 0);
+    return { removed, keep: Math.max(0, D - removed) };
+  }
+
+  function prevKeyframe(t) {
+    const kfs = state.item.keyframes || [0];
+    let ans = 0;
+    for (const k of kfs) { if (k <= t + 0.02) ans = k; else break; }
+    return ans;
+  }
+
+  function nextKeyframe(t) {
+    const kfs = state.item.keyframes || [0];
+    for (const k of kfs) { if (k >= t - 0.02) return k; }
+    return state.item.duration;
+  }
+
+  function snapRangeToKeyframes(a, b) {
+    const D = state.item.duration;
+    const kfs = state.item.keyframes || [0];
+    let sa = a <= 0.05 ? 0 : prevKeyframe(a);
+    let sb = b >= D - 0.15 ? D : nextKeyframe(b);
+    if (sb <= sa + 0.02) {
+      const later = kfs.find(k => k > sa + 0.02);
+      sb = later != null ? later : D;
+    }
+    sa = clamp(sa, 0, D); sb = clamp(sb, 0, D);
+    const round6 = (v) => Math.round(v * 1e6) / 1e6;
+    return { start: round6(sa), end: round6(sb) };
+  }
+
+  function evaluateDraft(a, b) {
+    const it = state.item;
+    if (!it) return { draft: null, error: "还没有打开文件" };
+    const D = it.duration;
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return { draft: null, error: "时间格式不对，可以填 12.5 或 00:12.5" };
+    if (a < 0 || b < 0) return { draft: null, error: "时间不能小于 0" };
+    if (a > D + 0.0005 || b > D + 0.0005) return { draft: null, error: `时间要在 0 到 ${fmtTime(D)} 之间` };
+    if (b <= a) return { draft: null, error: "结束时间要晚于开始时间" };
+    if (b - a < 0.1) return { draft: null, error: "至少要裁掉 0.1 秒" };
+    a = roundT(Math.min(a, D));
+    b = roundT(Math.min(b, D));
+    if (b - a < 0.1) return { draft: null, error: "至少要裁掉 0.1 秒" };
+    let next = { start: a, end: b };
+    let snapped = false;
+    if (it.type === "video" && state.mode === "lossless") {
+      const s = snapRangeToKeyframes(a, b);
+      snapped = Math.abs(s.start - a) > 0.0005 || Math.abs(s.end - b) > 0.0005;
+      if (s.end - s.start < 0.02) {
+        return { draft: null, error: "这段在无损模式下对不齐可裁的关键帧，请改用「精准切点」" };
+      }
+      next = s;
+    }
+    const merged = mergeRanges([...state.ranges, next]);
+    const { keep } = totalsFrom(merged);
+    if (keep < MIN_KEEP) return { draft: null, error: "剩下的太短了，至少留 0.3 秒" };
+    return { draft: next, error: "", snapped };
+  }
+
+  // ---------- rendering ----------
+  function renderHeader() {
+    const it = state.item;
+    if (!it) return;
+    const isVideo = it.type === "video";
+    $("#fileKindIcon").innerHTML = isVideo ? ICONS.video : ICONS.audio;
+    $("#fileName").textContent = it.name;
+    $("#fileName").title = it.name;
+    const typeLabel = isVideo ? "视频" : "音频";
+    $("#fileMetaInline").textContent = `${typeLabel} · ${fmtShort(it.duration)} · ${humanSize(it.size)}`;
+    $("#audioTitle").textContent = it.name.replace(/\.[^.]+$/, "");
+    $("#audioTitle").title = it.name;
+    const audioBits = [it.format.toUpperCase()];
+    if (it.audio) {
+      if (it.audio.sample_rate) audioBits.push(`${(it.audio.sample_rate / 1000).toFixed(it.audio.sample_rate % 1000 ? 1 : 0)} kHz`);
+      const ch = channelLabel(it.audio.channels);
+      if (ch) audioBits.push(ch);
+    }
+    $("#audioSub").textContent = audioBits.join(" · ");
+
+    const pills = [];
+    const addPill = (p) => { if (p && !pills.includes(p)) pills.push(p); };
+    if (isVideo && it.video) {
+      addPill(it.video.codec.toUpperCase());
+      if (it.video.width && it.video.height) addPill(`${it.video.width}×${it.video.height}`);
+      if (it.video.fps) addPill(`${Number(it.video.fps.toFixed(2))} fps`);
+      if (it.hasAudio && it.audio) addPill(it.audio.codec.toUpperCase());
+    } else {
+      addPill(it.format.toUpperCase());
+      if (it.audio) {
+        if (it.audio.codec) addPill(it.audio.codec.toUpperCase());
+        if (it.audio.sample_rate) addPill(`${(it.audio.sample_rate / 1000).toFixed(it.audio.sample_rate % 1000 ? 1 : 0)} kHz`);
+        const br = fmtBitrate(it.audio.bitrate || it.bitrate);
+        if (br) addPill(br);
+      }
+    }
+    $("#formatPills").innerHTML = pills.filter(Boolean).map(p => `<span class="format-pill">${escapeHtml(p)}</span>`).join("");
+    $("#exportFormat").textContent = (it.ext || "").replace(".", "").toUpperCase() || typeLabel;
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function renderStage() {
+    const it = state.item;
+    const isVideo = it.type === "video";
+    $("#stageCard").classList.toggle("is-audio", !isVideo);
+    media.classList.toggle("hidden", !isVideo);
+    $("#audioStage").classList.toggle("hidden", isVideo);
+    $("#mediaBadge").innerHTML = `<i></i>${isVideo ? "视频" : "音频"}`;
+    $("#stageMedia").classList.toggle("playing", state.playing);
+    $("#audioStage").classList.toggle("playing", state.playing);
+    $("#previewWarn").classList.toggle("hidden", !state.previewUnavailable);
+    if (!isVideo) {
+      $("#stageMedia").style.setProperty("--bg-thumb", "none");
+      const heights = [26,48,72,40,86,60,34,76,52,92,44,68,30,84,58,40,74,50,88,36,64,46,80,54];
+      $("#audioBars").innerHTML = heights.map((h, i) => `<span style="--h:${h}%;--d:${(i % 7) * 0.11}s"></span>`).join("");
+    } else {
+      const n = Math.max(0, Number(it.thumbs) || 0);
+      $("#stageMedia").style.setProperty("--bg-thumb", n > 0 ? `url("/api/thumb/${it.id}/3")` : "none");
+      if (n > 0) {
+        thumbsEl.innerHTML = Array.from({ length: n }, (_, i) =>
+          `<img src="/api/thumb/${it.id}/${i}" alt="" draggable="false" onerror="this.style.visibility='hidden'">`
+        ).join("");
+      } else {
+        thumbsEl.innerHTML = '<div class="thumbs-fallback"></div>';
+      }
+    }
+  }
+
+  function updatePlayIcons() {
+    const icon = state.playing ? ICONS.pause : ICONS.play;
+    $("#playBtn").innerHTML = icon;
+    $("#stagePlayBtn").innerHTML = icon;
+  }
+
+  function updatePlayhead() {
+    const it = state.item;
+    if (!it) return;
+    const D = it.duration || 1;
+    const t = clamp(state.currentTime, 0, D);
+    const pct = (t / D) * 100;
+    playhead.style.left = pct + "%";
+    const ft = fmtTime(t);
+    $("#curTimeBig").textContent = ft;
+    $("#curTimeSmall").textContent = ft;
+    $("#durTime").textContent = fmtTime(D);
+    $("#durTimeSmall").textContent = fmtTime(D);
+  }
+
+  function renderRuler() {
+    const it = state.item;
+    if (!it) return;
+    const D = it.duration;
+    const steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200];
+    let step = steps[steps.length - 1];
+    for (const s of steps) { if (D / s <= 8) { step = s; break; } }
+    let html = "";
+    const count = Math.floor(D / step + 1e-6);
+    for (let i = 0; i <= count; i++) {
+      const t = i * step;
+      if (t > D + 1e-6) break;
+      const pct = D ? (t / D) * 100 : 0;
+      let cls = "ruler-tick";
+      if (i === 0) cls += " first";
+      else if (t > D * 0.93) cls += " last";
+      html += `<div class="${cls}" style="left:${pct}%"><i></i><span>${fmtRuler(t, step)}</span></div>`;
+    }
+    rulerEl.innerHTML = html;
+  }
+
+  function drawWaveform() {
+    const it = state.item;
+    if (!it || it.type !== "audio") return;
+    const rect = track.getBoundingClientRect();
+    const cssW = Math.max(10, Math.round(rect.width));
+    const cssH = Math.max(10, Math.round(rect.height));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    waveCanvas.width = Math.round(cssW * dpr);
+    waveCanvas.height = Math.round(cssH * dpr);
+    const ctx = waveCanvas.getContext("2d");
+    if (!ctx) return;
+    const W = waveCanvas.width, H = waveCanvas.height;
+    ctx.clearRect(0, 0, W, H);
+    const peaks = Array.isArray(it.peaks) && it.peaks.length ? it.peaks : [0];
+    const n = peaks.length;
+    const slot = W / n;
+    const barW = Math.max(1.15 * dpr, slot * 0.62);
+    const mid = H / 2;
+    const maxAmp = H * 0.39;
+    ctx.fillStyle = "rgba(34,32,28,.84)";
+    for (let i = 0; i < n; i++) {
+      const p = peaks[i] || 0;
+      const h = p > 0 ? Math.max(1.8 * dpr, (p / 100) * maxAmp) : 1.2 * dpr;
+      const x = slot * i + (slot - barW) / 2;
+      const y = mid - h;
+      const r = Math.min(barW / 2, 1.4 * dpr);
+      if (ctx.roundRect) {
+        ctx.beginPath();
+        ctx.roundRect(x, y, barW, h * 2, r);
+        ctx.fill();
+      } else {
+        ctx.fillRect(x, y, barW, h * 2);
+      }
+    }
+  }
+
+  function ensureRulerAndWave() {
+    requestAnimationFrame(() => {
+      if (!state.item) return;
+      drawWaveform();
+      renderRuler();
+    });
+  }
+
+  function renderOverlays() {
+    const it = state.item;
+    if (!it) return;
+    const D = it.duration;
+    const rect = track.getBoundingClientRect();
+    const pxW = rect.width || 1;
+
+    removedLayer.innerHTML = state.ranges.map(r => {
+      const left = clamp(r.start / D, 0, 1) * 100;
+      const width = clamp((r.end - r.start) / D, 0, 1) * 100;
+      const showLabel = (width / 100) * pxW >= 58;
+      const tip = `已裁掉 ${fmtTimeInput(r.start)} – ${fmtTimeInput(r.end)}`;
+      return `<div class="removed-block" style="left:${left}%;width:${width}%" title="${tip}">${showLabel ? '<span class="removed-label">已裁掉</span>' : ""}</div>`;
+    }).join("");
+
+    const d = state.draft;
+    if (d && d.end - d.start > 0.01) {
+      const left = clamp(d.start / D, 0, 1) * 100;
+      const width = clamp((d.end - d.start) / D, 0, 1) * 100;
+      selection.style.display = "block";
+      selection.style.left = left + "%";
+      selection.style.width = width + "%";
+      const selPx = (width / 100) * pxW;
+      selection.classList.toggle("narrow", selPx < 118);
+      selLabel.textContent = `将裁掉 ${oneDecimal(d.end - d.start)} 秒`;
+      selection.title = it.type === "video" && state.mode === "lossless" ? "无损模式：已对齐到关键帧" : "";
+    } else {
+      selection.style.display = "none";
+      selection.classList.remove("narrow");
+    }
+    updatePlayhead();
+  }
+
+  function renderCutPanel() {
+    const it = state.item;
+    if (!it) return;
+    const d = state.draft;
+    const has = !!(d && d.end - d.start > 0.01);
+    if (has) {
+      if (document.activeElement !== cutStartInput) cutStartInput.value = fmtTimeInput(d.start);
+      if (document.activeElement !== cutEndInput) cutEndInput.value = fmtTimeInput(d.end);
+    }
+    cutLen.textContent = has ? `裁掉 ${oneDecimal(d.end - d.start)} 秒` : "未填写";
+    cutModeBadge.classList.toggle("hidden", !(has && it.type === "video" && state.mode === "lossless"));
+    addRangeBtn.disabled = !has || state.exporting;
+    cutFeedback.classList.toggle("error", !!state.cutError);
+    cutFeedback.classList.toggle("note", !state.cutError && has);
+    if (state.cutError) {
+      cutFeedback.textContent = state.cutError;
+    } else if (has) {
+      cutFeedback.textContent = state.cutNote || `将裁掉 ${fmtTimeInput(d.start)} – ${fmtTimeInput(d.end)}（${oneDecimal(d.end - d.start)} 秒）`;
+    } else {
+      cutFeedback.textContent = "填好开始和结束时间后，这里会显示将要裁掉多长";
+    }
+  }
+
+  function renderRemovedList() {
+    const list = $("#removedList");
+    const n = state.ranges.length;
+    $("#removedCount").textContent = `${n} 段`;
+    if (!n) {
+      list.innerHTML = `<div class="list-empty">${ICONS.empty}<span>还没标记要裁掉的部分。在上方填好开始和结束时间，再点「裁掉这段」。</span></div>`;
+      return;
+    }
+    list.innerHTML = state.ranges.map((r, i) => `
+      <div class="removed-item" data-uid="${r.uid}">
+        <span class="removed-index">${pad2(i + 1)}</span>
+        <div class="removed-times">
+          <b>${fmtTimeInput(r.start)} <i>→</i> ${fmtTimeInput(r.end)}</b>
+          <span>裁掉 ${oneDecimal(r.end - r.start)} 秒</span>
+        </div>
+        <button class="undo-btn" type="button" data-undo="${r.uid}" title="恢复这一段">${ICONS.undo}撤销</button>
+      </div>`).join("");
+  }
+
+  function renderModeUI() {
+    const it = state.item;
+    if (!it) return;
+    const isVideo = it.type === "video";
+    $("#modeBox").classList.toggle("hidden", !isVideo);
+    $("#audioNote").classList.toggle("hidden", isVideo);
+    modeInputs.forEach(inp => {
+      inp.checked = inp.value === state.mode;
+      const label = inp.closest(".mode-opt");
+      if (label) label.classList.toggle("selected", inp.checked);
+    });
+    if (isVideo) {
+      let desc = "不重编码，画质和编码不变；切点自动对齐关键帧";
+      const kfs = it.keyframes || [];
+      if (kfs.length >= 3) {
+        const diffs = [];
+        for (let i = 1; i < kfs.length; i++) {
+          const d = kfs[i] - kfs[i - 1];
+          if (d > 0.08 && d < 30) diffs.push(d);
+        }
+        if (diffs.length >= 2) {
+          diffs.sort((a, b) => a - b);
+          const med = diffs[Math.floor(diffs.length / 2)];
+          if (med >= 0.3) desc = `不重编码，画质和编码不变；切点按关键帧对齐（本片约每 ${med.toFixed(1)} 秒一个）`;
+        }
+      }
+      $("#modeLosslessDesc").textContent = desc;
+    }
+  }
+
+  function renderStats() {
+    const it = state.item;
+    if (!it) return;
+    const D = it.duration;
+    const eff = effectiveRanges();
+    const { removed, keep } = totalsFrom(eff);
+    $("#statOriginal").textContent = fmtTime(D);
+    $("#statRemoved").textContent = fmtTime(removed);
+    $("#statKeep").textContent = fmtTime(keep);
+    const btn = $("#exportBtn");
+    let disabled = false, label = "";
+    if (state.exporting) {
+      disabled = true; label = "正在导出…";
+    } else if (removed <= 0.02) {
+      disabled = true; label = "先输入要裁掉的时间段";
+    } else if (keep < MIN_KEEP) {
+      disabled = true; label = "剩下的太短了，至少留 0.3 秒";
+    } else {
+      label = `导出剩余部分 · ${fmtTime(keep, false)}`;
+    }
+    btn.disabled = disabled;
+    $("#exportBtnText").textContent = label;
+  }
+
+  function renderAllUI() {
+    if (!state.item) return;
+    renderOverlays();
+    renderCutPanel();
+    renderRemovedList();
+    renderStats();
+    renderModeUI();
+  }
+
+  // ---------- playback ----------
+  function updatePlayUI() {
+    updatePlayIcons();
+    $("#stageMedia").classList.toggle("playing", state.playing);
+    $("#audioStage").classList.toggle("playing", state.playing);
+  }
+
+  function seek(t) {
+    if (!state.item) return;
+    const D = state.item.duration;
+    t = clamp(Number(t) || 0, 0, D);
+    state.currentTime = t;
+    if (!state.previewUnavailable && media.readyState >= 1) {
+      try { media.currentTime = Math.min(t, Math.max(0, (media.duration || D) - 0.001)); } catch (_) {}
+      state.pendingSeek = null;
+    } else {
+      state.pendingSeek = t;
+    }
+    updatePlayhead();
+  }
+
+  function pausePlayback() {
+    if (!state.previewUnavailable) {
+      try { media.pause(); } catch (_) {}
+    }
+    state.playing = false;
+    cancelAnimationFrame(state.raf);
+    updatePlayUI();
+  }
+
+  function playTick() {
+    if (!state.playing) return;
+    state.currentTime = media.currentTime;
+    updatePlayhead();
+    state.raf = requestAnimationFrame(playTick);
+  }
+
+  function togglePlay() {
+    if (!state.item) return;
+    if (state.previewUnavailable) {
+      toast("当前浏览器无法预览这个格式，不过仍然可以直接输入时间并裁剪导出");
+      return;
+    }
+    if (!media.paused) {
+      media.pause();
+      return;
+    }
+    const D = state.item.duration;
+    if (state.currentTime >= D - 0.06) seek(0);
+    const p = media.play();
+    if (p && p.catch) {
+      p.catch(() => {
+        state.previewUnavailable = true;
+        state.playing = false;
+        updatePlayUI();
+        renderStage();
+        toast("浏览器暂时无法播放这个文件，但仍可裁剪导出");
+      });
+    }
+  }
+
+  media.addEventListener("play", () => {
+    state.playing = true;
+    cancelAnimationFrame(state.raf);
+    state.raf = requestAnimationFrame(playTick);
+    updatePlayUI();
+  });
+  media.addEventListener("pause", () => {
+    state.playing = false;
+    cancelAnimationFrame(state.raf);
+    if (!state.previewUnavailable) {
+      state.currentTime = media.currentTime || state.currentTime;
+      updatePlayhead();
+    }
+    updatePlayUI();
+  });
+  media.addEventListener("ended", () => {
+    state.playing = false;
+    cancelAnimationFrame(state.raf);
+    state.currentTime = state.item ? state.item.duration : 0;
+    updatePlayhead();
+    updatePlayUI();
+  });
+  media.addEventListener("timeupdate", () => {
+    if (!state.playing && !state.previewUnavailable) {
+      state.currentTime = media.currentTime;
+      updatePlayhead();
+    }
+  });
+  media.addEventListener("loadedmetadata", () => {
+    if (state.pendingSeek != null) {
+      try { media.currentTime = state.pendingSeek; } catch (_) {}
+      state.pendingSeek = null;
+    } else if (state.item && state.item.type === "video" && state.currentTime === 0 && !state.playing) {
+      // 轻微跳转一下，让浏览器立刻解码并显示首帧画面
+      try { media.currentTime = 0.001; } catch (_) {}
+    }
+    updatePlayhead();
+  });
+  media.addEventListener("error", () => {
+    if (!state.item) return;
+    state.previewUnavailable = true;
+    state.playing = false;
+    updatePlayUI();
+    renderStage();
+    toast("浏览器无法预览这个格式，但仍可输入时间并裁剪导出", 3600);
+  });
+
+  // ---------- timeline preview (scrub) ----------
+  function timeFromX(clientX) {
+    const rect = track.getBoundingClientRect();
+    if (!rect.width || !state.item) return 0;
+    return clamp((clientX - rect.left) / rect.width, 0, 1) * state.item.duration;
+  }
+
+  let scrubbing = false;
+  function seekFromClientX(clientX) {
+    if (!state.item) return;
+    seek(timeFromX(clientX));
+  }
+  function stopScrub(e) {
+    if (!scrubbing) return;
+    scrubbing = false;
+    track.classList.remove("scrubbing");
+    try { if (e && e.pointerId != null) track.releasePointerCapture(e.pointerId); } catch (_) {}
+  }
+
+  track.addEventListener("pointerdown", (e) => {
+    if (!state.item || (e.button != null && e.button !== 0)) return;
+    e.preventDefault();
+    if (state.playing) pausePlayback();
+    scrubbing = true;
+    track.classList.add("scrubbing");
+    try { track.setPointerCapture(e.pointerId); } catch (_) {}
+    try { timeline.focus({ preventScroll: true }); } catch (_) {}
+    seekFromClientX(e.clientX);
+  });
+  track.addEventListener("pointermove", (e) => { if (scrubbing) seekFromClientX(e.clientX); });
+  track.addEventListener("pointerup", stopScrub);
+  track.addEventListener("pointercancel", stopScrub);
+
+  timeline.addEventListener("keydown", (e) => {
+    if (!state.item) return;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      const step = e.shiftKey ? 0.1 : 1;
+      seek(state.currentTime + (e.key === "ArrowRight" ? step : -step));
+    } else if (e.key === " " || e.key === "Spacebar") {
+      e.preventDefault();
+      togglePlay();
+    }
+  });
+
+  // ---------- buttons ----------
+  $("#stagePlayBtn").addEventListener("click", togglePlay);
+  $("#playBtn").addEventListener("click", togglePlay);
+  $("#skipBackBtn").addEventListener("click", () => seek(state.currentTime - 1));
+  $("#skipFwdBtn").addEventListener("click", () => seek(state.currentTime + 1));
+
+  function clearCutFields() {
+    state.draft = null;
+    state.cutError = "";
+    state.cutNote = "";
+    cutStartInput.value = "";
+    cutEndInput.value = "";
+    cutStartField.classList.remove("invalid");
+    cutEndField.classList.remove("invalid");
+  }
+
+  function syncCutFromInputs() {
+    if (!state.item) return null;
+    const aStr = cutStartInput.value.trim();
+    const bStr = cutEndInput.value.trim();
+    cutStartField.classList.remove("invalid");
+    cutEndField.classList.remove("invalid");
+    state.cutNote = "";
+    if (!aStr && !bStr) {
+      state.draft = null;
+      state.cutError = "";
+      renderAllUI();
+      return null;
+    }
+    if (!aStr || !bStr) {
+      state.draft = null;
+      state.cutError = "";
+      renderAllUI();
+      return null;
+    }
+    const a = parseTime(aStr);
+    const b = parseTime(bStr);
+    if (a == null) {
+      state.draft = null;
+      state.cutError = "开始时间格式不对，可以填 12.5 或 00:12.5";
+      cutStartField.classList.add("invalid");
+      renderAllUI();
+      return null;
+    }
+    if (b == null) {
+      state.draft = null;
+      state.cutError = "结束时间格式不对，可以填 18.0 或 00:18.0";
+      cutEndField.classList.add("invalid");
+      renderAllUI();
+      return null;
+    }
+    const D = state.item.duration;
+    const res = evaluateDraft(a, b);
+    if (res.error) {
+      state.draft = null;
+      state.cutError = res.error;
+      if (a > D + 0.0005) cutStartField.classList.add("invalid");
+      else if (b > D + 0.0005 || b <= a) cutEndField.classList.add("invalid");
+      renderAllUI();
+      return null;
+    }
+    state.draft = res.draft;
+    state.cutError = "";
+    if (res.snapped) {
+      state.cutNote = `无损模式只能切在关键帧上，已自动对齐为 ${fmtTimeInput(res.draft.start)} – ${fmtTimeInput(res.draft.end)}；要完全按输入时间请选「精准切点」`;
+    }
+    renderAllUI();
+    return state.draft;
+  }
+
+  function formatCutInputsFromDraft() {
+    if (!state.draft) return;
+    cutStartInput.value = fmtTimeInput(state.draft.start);
+    cutEndInput.value = fmtTimeInput(state.draft.end);
+    cutStartField.classList.remove("invalid");
+    cutEndField.classList.remove("invalid");
+    renderCutPanel();
+  }
+
+  [cutStartInput, cutEndInput].forEach(inp => {
+    inp.addEventListener("focus", () => { try { inp.select(); } catch (_) {} });
+    inp.addEventListener("input", () => { syncCutFromInputs(); });
+    inp.addEventListener("change", () => {
+      const d = syncCutFromInputs();
+      if (d) formatCutInputsFromDraft();
+    });
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); inp.blur(); }
+      else if (e.key === "Escape") { e.preventDefault(); const d = state.draft; if (d) formatCutInputsFromDraft(); inp.blur(); }
+    });
+  });
+
+  function setCutTimeFromPlayhead(which) {
+    if (!state.item) return;
+    const t = round1(state.currentTime);
+    const intended = fmtTimeInput(t);
+    if (which === "start") cutStartInput.value = intended;
+    else cutEndInput.value = intended;
+    const d = syncCutFromInputs();
+    if (d) formatCutInputsFromDraft();
+    const shown = which === "start" ? cutStartInput.value : cutEndInput.value;
+    const label = which === "start" ? "开始" : "结束";
+    if (shown !== intended) toast(`${label}时间填了 ${intended}，无损对齐后为 ${shown}`, 2400);
+    else toast(`${label}时间已设为 ${shown}`, 1700);
+  }
+  $("#setStartBtn").addEventListener("click", () => setCutTimeFromPlayhead("start"));
+  $("#setEndBtn").addEventListener("click", () => setCutTimeFromPlayhead("end"));
+
+  addRangeBtn.addEventListener("click", () => {
+    const d = syncCutFromInputs();
+    if (!d) {
+      toast(state.cutError || "先填好开始和结束时间");
+      if (!cutStartInput.value.trim()) cutStartInput.focus();
+      else if (!cutEndInput.value.trim()) cutEndInput.focus();
+      return;
+    }
+    const a = d.start, b = d.end;
+    state.ranges = mergeRanges([...state.ranges, d]);
+    clearCutFields();
+    state.exportedOnce = false;
+    renderAllUI();
+    toast(`已标记裁掉 ${fmtTimeInput(a)} – ${fmtTimeInput(b)}`);
+  });
+
+  $("#clearCutBtn").addEventListener("click", () => {
+    clearCutFields();
+    renderAllUI();
+  });
+
+  $("#removedList").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-undo]");
+    if (!btn) return;
+    const uid = btn.dataset.undo;
+    const idx = state.ranges.findIndex(r => r.uid === uid);
+    if (idx < 0) return;
+    const r = state.ranges[idx];
+    state.ranges.splice(idx, 1);
+    state.exportedOnce = false;
+    renderAllUI();
+    toast(`已恢复 ${fmtTimeInput(r.start)} – ${fmtTimeInput(r.end)} 这一段`);
+  });
+
+  modeInputs.forEach(inp => {
+    inp.addEventListener("change", () => {
+      if (!state.item || !inp.checked) return;
+      const prev = state.mode;
+      const nextMode = inp.value;
+      if (nextMode === prev) return;
+      if (nextMode === "lossless" && state.item.type === "video" && (state.ranges.length || state.draft)) {
+        const nBefore = state.ranges.length + (state.draft ? 1 : 0);
+        const nextRanges = [];
+        for (const r of state.ranges) {
+          const s = snapRangeToKeyframes(r.start, r.end);
+          if (s.end - s.start > 0.02) nextRanges.push(s);
+        }
+        const merged = mergeRanges(nextRanges);
+        let nextDraft = null;
+        if (state.draft) {
+          const s = snapRangeToKeyframes(state.draft.start, state.draft.end);
+          if (s.end - s.start > 0.02) nextDraft = s;
+        }
+        const all = merged.slice();
+        if (nextDraft) all.push(nextDraft);
+        const { keep } = totalsFrom(mergeRanges(all));
+        if (keep < MIN_KEEP) {
+          state.mode = prev;
+          renderAllUI();
+          toast("改成无损后剩下的画面太短，已保持「精准切点」");
+          return;
+        }
+        state.mode = nextMode;
+        state.ranges = merged;
+        state.draft = nextDraft;
+        state.cutError = "";
+        state.cutNote = "";
+        if (nextDraft) {
+          cutStartInput.value = fmtTimeInput(nextDraft.start);
+          cutEndInput.value = fmtTimeInput(nextDraft.end);
+          state.cutNote = `已按关键帧对齐为 ${fmtTimeInput(nextDraft.start)} – ${fmtTimeInput(nextDraft.end)}；要完全按输入时间请选「精准切点」`;
+        } else {
+          cutStartInput.value = "";
+          cutEndInput.value = "";
+        }
+        cutStartField.classList.remove("invalid");
+        cutEndField.classList.remove("invalid");
+        const nAfter = merged.length + (nextDraft ? 1 : 0);
+        renderAllUI();
+        if (nAfter < nBefore) toast("无损模式按关键帧对齐后，有太短的区间被忽略了");
+        else toast("已按关键帧对齐区间");
+        return;
+      }
+      state.mode = nextMode;
+      if (cutStartInput.value.trim() || cutEndInput.value.trim()) syncCutFromInputs();
+      else renderAllUI();
+    });
+  });
+
+  // ---------- resize ----------
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(() => {
+      if (!state.item || editorView.classList.contains("hidden")) return;
+      requestAnimationFrame(() => {
+        drawWaveform();
+        renderOverlays();
+      });
+    });
+    ro.observe(track);
+  }
+  window.addEventListener("resize", () => {
+    if (!state.item || editorView.classList.contains("hidden")) return;
+    requestAnimationFrame(() => { drawWaveform(); renderOverlays(); });
+  });
+
+  // ---------- global keyboard ----------
+  window.addEventListener("keydown", (e) => {
+    if (!resultOverlay.classList.contains("hidden")) {
+      if (e.key === "Escape") closeResult();
+      return;
+    }
+    if (!progressOverlay.classList.contains("hidden")) return;
+    if (editorView.classList.contains("hidden") || !state.item) return;
+    const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea") return;
+    if (e.code === "Space") {
+      e.preventDefault();
+      togglePlay();
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      if (document.activeElement && document.activeElement.closest && document.activeElement.closest("#timeline")) return;
+      e.preventDefault();
+      const step = e.shiftKey ? 0.1 : 1;
+      seek(state.currentTime + (e.key === "ArrowRight" ? step : -step));
+    }
+  });
+
+  // ---------- upload ----------
+  function showProgress({ title, sub, pct = 0, meta = "", kicker = "PROCESSING" }) {
+    $("#progressKicker").textContent = kicker;
+    $("#progressTitle").textContent = title;
+    $("#progressMsg").textContent = sub || "";
+    $("#progressSize").textContent = meta || "";
+    setProgress(pct);
+    progressOverlay.classList.remove("hidden");
+    document.body.classList.add("modal-open");
+  }
+
+  function setProgress(pct) {
+    pct = clamp(Number(pct) || 0, 0, 100);
+    $("#progressFill").style.width = pct + "%";
+    $("#progressPct").textContent = Math.round(pct) + "%";
+  }
+
+  function hideProgress() {
+    progressOverlay.classList.add("hidden");
+    if (resultOverlay.classList.contains("hidden")) document.body.classList.remove("modal-open");
+    clearInterval(state.analyzingTimer);
+    state.analyzingTimer = null;
+  }
+
+  function pickFile() {
+    if (state.uploading) return;
+    fileInput.value = "";
+    fileInput.click();
+  }
+
+  dropzone.addEventListener("click", pickFile);
+  dropzone.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickFile(); }
+  });
+  fileInput.addEventListener("change", () => {
+    const f = fileInput.files && fileInput.files[0];
+    if (f) uploadFile(f);
+  });
+
+  ["dragenter", "dragover"].forEach(evt => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (!state.uploading) dropzone.classList.add("dragging");
+    });
+  });
+  ["dragleave", "dragend"].forEach(evt => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault(); e.stopPropagation();
+      dropzone.classList.remove("dragging");
+    });
+  });
+  dropzone.addEventListener("drop", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    dropzone.classList.remove("dragging");
+    if (state.uploading) return;
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) uploadFile(f);
+  });
+  window.addEventListener("dragover", (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) e.preventDefault(); });
+  window.addEventListener("drop", (e) => {
+    if (!editorView.classList.contains("hidden")) {
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) e.preventDefault();
+    }
+  });
+
+  function uploadFile(file) {
+    const err = validateFile(file);
+    if (err) { toast(err); return; }
+    if (state.uploading) return;
+    state.uploading = true;
+    const metaText = `${file.name} · ${humanSize(file.size)}`;
+    showProgress({
+      kicker: "IMPORTING", title: "正在把素材读进来…",
+      sub: "文件只保存在这台电脑的临时目录里", pct: 2, meta: metaText
+    });
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/upload?name=" + encodeURIComponent(file.name), true);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    let analyzing = false;
+    xhr.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      const frac = e.loaded / e.total;
+      setProgress(Math.min(56, 2 + frac * 54));
+      if (frac >= 1 && !analyzing) {
+        analyzing = true;
+        startAnalyzingPhase();
+      }
+    };
+    function startAnalyzingPhase() {
+      clearInterval(state.analyzingTimer);
+      $("#progressTitle").textContent = "正在分析波形和画面…";
+      $("#progressMsg").textContent = "准备时间轴，马上就好";
+      let p = 60;
+      setProgress(p);
+      state.analyzingTimer = setInterval(() => {
+        p = Math.min(93, p + 2.2);
+        setProgress(p);
+      }, 280);
+    }
+    xhr.upload.onload = () => {
+      if (!analyzing) { analyzing = true; startAnalyzingPhase(); }
+    };
+    xhr.onerror = () => {
+      state.uploading = false;
+      hideProgress();
+      toast("导入失败：连接本机服务失败，请确认启动窗口还开着");
+    };
+    xhr.onload = () => {
+      clearInterval(state.analyzingTimer);
+      state.analyzingTimer = null;
+      state.uploading = false;
+      let data = null;
+      try { data = JSON.parse(xhr.responseText || "{}"); } catch (_) {}
+      if (xhr.status >= 200 && xhr.status < 300 && data && data.item) {
+        setProgress(100);
+        setTimeout(() => {
+          hideProgress();
+          enterEditor(data.item);
+        }, 160);
+      } else {
+        hideProgress();
+        toast((data && data.error) || `导入失败（${xhr.status}），请换一个文件试试`, 3800);
+      }
+    };
+    xhr.send(file);
+  }
+
+  // ---------- editor lifecycle ----------
+  function enterEditor(item) {
+    state.item = item;
+    state.ranges = [];
+    state.mode = "lossless";
+    state.cutError = "";
+    state.cutNote = "";
+    clearCutFields();
+    state.playing = false;
+    state.previewUnavailable = false;
+    state.currentTime = 0;
+    state.pendingSeek = null;
+    state.exportedOnce = false;
+    state.exporting = false;
+    state.activeJob = null;
+    state.lastResult = null;
+    clearInterval(state.analyzingTimer);
+    cancelAnimationFrame(state.raf);
+
+    homeView.classList.add("hidden");
+    editorView.classList.remove("hidden");
+    window.scrollTo(0, 0);
+
+    modeInputs.forEach(inp => { inp.checked = inp.value === "lossless"; });
+    track.classList.toggle("is-video", item.type === "video");
+    track.classList.toggle("is-audio", item.type !== "video");
+    renderHeader();
+    renderStage();
+    updatePlayIcons();
+    updatePlayhead();
+
+    try { media.pause(); } catch (_) {}
+    media.removeAttribute("src");
+    try { media.load(); } catch (_) {}
+    media.src = `/api/media/${item.id}`;
+    try { media.load(); } catch (_) {}
+
+    ensureRulerAndWave();
+    renderAllUI();
+
+    setTimeout(() => {
+      if (!state.item) return;
+      drawWaveform();
+      renderRuler();
+      renderOverlays();
+    }, 60);
+  }
+
+  function goHome() {
+    if (!state.item) return;
+    if (state.ranges.length && !state.exportedOnce) {
+      if (!window.confirm("已经标记了要裁掉的片段，但还没导出。确定要换一个文件吗？")) return;
+    }
+    pausePlayback();
+    try { media.pause(); } catch (_) {}
+    media.removeAttribute("src");
+    try { media.load(); } catch (_) {}
+    state.item = null;
+    state.ranges = [];
+    clearCutFields();
+    state.exportedOnce = false;
+    editorView.classList.add("hidden");
+    homeView.classList.remove("hidden");
+    window.scrollTo(0, 0);
+  }
+  $("#backBtn").addEventListener("click", goHome);
+
+  // ---------- export ----------
+  async function startExport() {
+    if (state.exporting || !state.item) return;
+    if (cutStartInput.value.trim() || cutEndInput.value.trim()) {
+      const d = syncCutFromInputs();
+      if (!d) {
+        toast(state.cutError || "先填好开始和结束时间；如果要导出已标记的区间，请先点「清空」");
+        return;
+      }
+    }
+    if (!state.draft && !state.ranges.length) {
+      toast("先输入要裁掉的时间段");
+      return;
+    }
+    if (state.draft) {
+      const res = evaluateDraft(state.draft.start, state.draft.end);
+      if (res.error) { toast(res.error); renderAllUI(); return; }
+      state.ranges = mergeRanges([...state.ranges, res.draft]);
+      clearCutFields();
+      renderAllUI();
+    }
+    const { keep, removed } = totalsFrom(effectiveRanges());
+    if (removed <= 0.02) { toast("先输入要裁掉的时间段"); return; }
+    if (keep < MIN_KEEP) { toast("剩下的太短了，至少留 0.3 秒"); return; }
+
+    pausePlayback();
+    state.exporting = true;
+    state.exportedOnce = false;
+    renderAllUI();
+
+    const isVideo = state.item.type === "video";
+    const mode = isVideo ? state.mode : "lossless";
+    const lossless = mode === "lossless";
+    showProgress({
+      kicker: "CUTTING",
+      title: lossless ? "正在无损裁剪…" : "正在精准裁剪…",
+      sub: lossless ? "切出保留的部分，原样拼起来" : "按输入时间重新编码并拼接",
+      pct: 2,
+      meta: `${state.item.name} · 导出 ${fmtTime(keep, false)}`
+    });
+
+    try {
+      const res = await fetch("/api/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: state.item.id,
+          ranges: state.ranges.map(r => ({ start: Number(r.start.toFixed(6)), end: Number(r.end.toFixed(6)) })),
+          mode
+        })
+      });
+      let data = null;
+      try { data = await res.json(); } catch (_) {}
+      if (!res.ok || !data || !data.job_id) throw new Error((data && data.error) || `导出请求失败（${res.status}）`);
+      state.activeJob = data.job_id;
+      await pollJob(data.job_id);
+    } catch (err) {
+      state.exporting = false;
+      hideProgress();
+      renderAllUI();
+      toast(err && err.message ? err.message : "导出失败，请重试", 3800);
+    }
+  }
+
+  async function pollJob(jobId) {
+    let netErrors = 0;
+    while (state.activeJob === jobId) {
+      await sleep(320);
+      let res, data;
+      try {
+        res = await fetch(`/api/job/${jobId}`, { cache: "no-store" });
+        data = await res.json();
+      } catch (_) {
+        netErrors++;
+        if (netErrors <= 6) continue;
+        throw new Error("和本机服务的连接断开了，请确认启动窗口还开着");
+      }
+      netErrors = 0;
+      if (!res.ok) throw new Error((data && data.error) || "读取导出进度失败");
+      const pct = clamp(Number(data.progress) || 0, 0, 100);
+      setProgress(pct);
+      if (data.message) {
+        $("#progressMsg").textContent = data.message;
+        if (data.status === "running" && pct >= 12 && pct < 95) {
+          $("#progressTitle").textContent = data.message.includes("重新编码") ? "正在精准裁剪…" : "正在无损裁剪…";
+        }
+      }
+      if (data.status === "done" && data.result) {
+        state.exporting = false;
+        state.exportedOnce = true;
+        state.activeJob = null;
+        state.lastResult = data.result;
+        setProgress(100);
+        await sleep(180);
+        hideProgress();
+        renderAllUI();
+        showResult(data.result);
+        return;
+      }
+      if (data.status === "error") {
+        state.exporting = false;
+        state.activeJob = null;
+        hideProgress();
+        renderAllUI();
+        toast(data.error || "导出失败，请重试", 4200);
+        return;
+      }
+    }
+  }
+
+  function showResult(r) {
+    state.lastResult = r;
+    const isVideo = state.item && state.item.type === "video";
+    $("#resultFileIcon").innerHTML = isVideo ? ICONS.video : ICONS.audio;
+    $("#resultName").textContent = r.filename;
+    $("#resultName").title = r.filename;
+    const elapsed = r.elapsed < 1 ? "不到 1 秒" : `${Number(r.elapsed).toFixed(1)} 秒`;
+    $("#resultMeta").textContent = `${humanSize(r.size)} · 成片 ${fmtTime(r.duration_after)} · 用时 ${elapsed}`;
+    $("#resultSub").textContent = `已裁掉 ${fmtTime(r.removed_seconds)}，保留 ${fmtTime(r.duration_after)}`;
+    const notes = [];
+    if (r.note) notes.push(r.note);
+    if (r.keyframe_adjusted && Array.isArray(r.removed_applied) && r.removed_applied.length) {
+      const rs = r.removed_applied.map(x => `${fmtTimeInput(x.start)}–${fmtTimeInput(x.end)}`).join("、");
+      notes.push(`无损模式已按关键帧对齐切点，这次实际裁掉：${rs}。`);
+    }
+    const noteEl = $("#resultNote");
+    noteEl.textContent = notes.join(" ");
+    noteEl.classList.toggle("hidden", notes.length === 0);
+    $("#resultPath").textContent = r.path || "";
+    const dl = $("#downloadBtn");
+    dl.href = r.download_url || "#";
+    dl.setAttribute("download", r.filename || "导出文件");
+    resultOverlay.classList.remove("hidden");
+    document.body.classList.add("modal-open");
+  }
+
+  function closeResult() {
+    resultOverlay.classList.add("hidden");
+    if (progressOverlay.classList.contains("hidden")) document.body.classList.remove("modal-open");
+  }
+
+  $("#exportBtn").addEventListener("click", startExport);
+  $("#resultClose").addEventListener("click", closeResult);
+  $("#continueBtn").addEventListener("click", closeResult);
+  resultOverlay.addEventListener("click", (e) => { if (e.target === resultOverlay) closeResult(); });
+
+  $("#openFolderBtn").addEventListener("click", async () => {
+    try {
+      const res = await fetch("/api/open-folder", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "打不开文件夹");
+      toast("已打开「导出文件」文件夹");
+    } catch (err) {
+      toast("打不开文件夹，请手动进入本工具的「导出文件」目录");
+    }
+  });
+
+  // 上下文菜单里不暴露媒体地址复制
+  media.addEventListener("contextmenu", (e) => e.preventDefault());
+  if (location.protocol === "file:") {
+    const warn = document.createElement("div");
+    warn.className = "file-warn";
+    warn.textContent = "当前是直接打开的页面文件，上传和裁剪不会工作。请双击工具目录里的「启动裁剪工具.bat」，用 http://127.0.0.1:8765 打开。";
+    document.body.prepend(warn);
+  }
+})();
+</script>
+</body>
+</html>

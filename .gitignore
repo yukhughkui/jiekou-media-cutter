@@ -1,0 +1,6 @@
+.cache/
+导出文件/
+__pycache__/
+*.pyc
+Thumbs.db
+.DS_Store
